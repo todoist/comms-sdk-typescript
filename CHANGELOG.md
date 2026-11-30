@@ -1,3 +1,9 @@
+## [6.2.2](https://github.com/todoist/comms-sdk-typescript/compare/v6.2.1...v6.2.2) (2026-11-30)
+
+### Bug Fixes
+
+* make validateToken and markUnreadForOthers reach the server ([#160](https://github.com/todoist/comms-sdk-typescript/issues/160)) ([429bf6c](https://github.com/todoist/comms-sdk-typescript/commit/429bf6ccc02855cc5a6d5eda770cbd875979b1e1))
+
 ## [6.2.1](https://github.com/todoist/comms-sdk-typescript/compare/v6.2.0...v6.2.1) (2026-11-26)
 
 ### Bug Fixes
