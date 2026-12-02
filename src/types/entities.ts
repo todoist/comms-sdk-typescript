@@ -55,6 +55,9 @@ const attachmentShape = {
 
 export const AttachmentSchema = z.object(attachmentShape).loose()
 
+// Reactions on a thread, comment or message: each emoji, with the IDs of the users who reacted with it.
+const ReactionsSchema = z.record(z.string(), z.array(z.number()))
+
 export type Attachment = z.infer<typeof AttachmentSchema>
 
 // Request-side attachment schema. Unlike the loose response `AttachmentSchema`,
@@ -209,7 +212,7 @@ export const ThreadObjectSchema = z.object({
     pinned: z.boolean().optional(),
     pinnedDate: z.date().nullable().optional(),
     posted: z.date(),
-    reactions: z.record(z.string(), z.unknown()).nullable().optional(),
+    reactions: ReactionsSchema.nullable().optional(),
     recipients: z.array(z.number()).nullable().optional(),
     responders: z.array(z.number()).nullable().optional(),
     snippet: z.string(),
@@ -232,7 +235,7 @@ export const ThreadObjectSchema = z.object({
             posted: z.date(),
             systemMessage: SystemMessageSchema,
             attachments: z.array(AttachmentSchema).nullable().optional(),
-            reactions: z.record(z.string(), z.array(z.number())).nullable().optional(),
+            reactions: ReactionsSchema.nullable().optional(),
             actions: z.array(z.unknown()).nullable().optional(),
             objIndex: z.number(),
             lastEdited: z.date().nullable().optional(),
@@ -310,7 +313,7 @@ export const ConversationObjectSchema = z.object({
             posted: z.date(),
             systemMessage: SystemMessageSchema,
             attachments: z.array(AttachmentSchema).nullable().optional(),
-            reactions: z.record(z.string(), z.array(z.number())).nullable().optional(),
+            reactions: ReactionsSchema.nullable().optional(),
             actions: z.array(z.unknown()).nullable().optional(),
             objIndex: z.number().nullable().optional(),
             lastEdited: z.date().nullable().optional(),
@@ -353,7 +356,7 @@ export const CommentObjectSchema = z.object({
     directGroupMentions: z.array(z.string()).nullable().optional(),
     systemMessage: SystemMessageSchema,
     attachments: z.array(AttachmentSchema).nullable().optional(),
-    reactions: z.record(z.string(), z.unknown()).nullable().optional(),
+    reactions: ReactionsSchema.nullable().optional(),
     objIndex: z.number().nullable().optional(),
     creatorName: z.string().nullable().optional(),
     channelId: z.string(),
@@ -452,7 +455,7 @@ export const ConversationMessageObjectSchema = z.object({
     posted: z.date(),
     systemMessage: SystemMessageSchema,
     attachments: z.array(AttachmentSchema).nullable().optional(),
-    reactions: z.record(z.string(), z.array(z.number())).nullable().optional(),
+    reactions: ReactionsSchema.nullable().optional(),
     actions: z.array(z.unknown()).nullable().optional(),
     objIndex: z.number().nullable().optional(),
     lastEdited: z.date().nullable().optional(),
@@ -509,7 +512,7 @@ export function createInboxThreadObjectSchema(linkBaseUrl?: string) {
         pinned: z.boolean().optional(),
         pinnedDate: z.date().nullable().optional(),
         posted: z.date(),
-        reactions: z.record(z.string(), z.array(z.number())).nullable().optional(),
+        reactions: ReactionsSchema.nullable().optional(),
         recipients: z.array(z.number()).nullable().optional(),
         snippet: z.string(),
         snippetCreator: z.number(),

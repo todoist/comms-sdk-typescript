@@ -16,6 +16,16 @@ function toSnakeCase(str: string): string {
 }
 
 /**
+ * API field names are ASCII, so a key with any other character is data, such as
+ * an emoji in a reactions map, and is kept as received. Camel-casing it would
+ * lowercase its first letter, which turns `Ⓜ️` into `ⓜ️`, an emoji the API does
+ * not accept back.
+ */
+function isDataKey(key: string): boolean {
+    return /[\u0080-\u{10FFFF}]/u.test(key)
+}
+
+/**
  * @internal
  */
 export function camelCaseKeys(obj: unknown): unknown {
@@ -26,7 +36,7 @@ export function camelCaseKeys(obj: unknown): unknown {
     if (isObject(obj)) {
         const result: Record<string, unknown> = {}
         for (const [key, value] of Object.entries(obj)) {
-            const camelKey = camelcase(key)
+            const camelKey = isDataKey(key) ? key : camelcase(key)
             result[camelKey] = camelCaseKeys(value)
         }
         return result
