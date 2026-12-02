@@ -1,3 +1,9 @@
+## [6.2.3](https://github.com/todoist/comms-sdk-typescript/compare/v6.2.2...v6.2.3) (2026-12-02)
+
+### Bug Fixes
+
+* type reactions as user ID lists and keep their emoji as sent ([#169](https://github.com/todoist/comms-sdk-typescript/issues/169)) ([2b25d30](https://github.com/todoist/comms-sdk-typescript/commit/2b25d30f8d98e0edccf54254d945c4b1777b7228))
+
 ## [6.2.2](https://github.com/todoist/comms-sdk-typescript/compare/v6.2.1...v6.2.2) (2026-11-30)
 
 ### Bug Fixes
