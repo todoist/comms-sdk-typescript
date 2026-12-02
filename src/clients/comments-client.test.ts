@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { CommsApi } from '../comms-api'
 import { server } from '../testUtils/msw-setup'
 import {
@@ -269,6 +269,36 @@ describe('CommentsClient — deleteComment', () => {
             httpStatusCode: 404,
             responseData: { error: 'not found' },
         })
+    })
+})
+
+describe('CommentsClient — reactions', () => {
+    it('getComments returns the user IDs that reacted with each emoji', async () => {
+        server.use(
+            http.get(`${BASE}/comments/get`, () =>
+                HttpResponse.json([
+                    {
+                        id: TEST_COMMENT_ID,
+                        thread_id: TEST_THREAD_ID,
+                        channel_id: TEST_CHANNEL_ID,
+                        creator: 1,
+                        content: 'Vote: 1️⃣ Thursday, 2️⃣ Friday',
+                        posted_ts: 1_609_459_200,
+                        workspace_id: 1,
+                        system_message: null,
+                        reactions: { '1️⃣': [1, 2], '2️⃣': [3] },
+                    },
+                ]),
+            ),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        const [comment] = await api.comments.getComments({ threadId: TEST_THREAD_ID })
+
+        expect(comment?.reactions).toEqual({ '1️⃣': [1, 2], '2️⃣': [3] })
+        expectTypeOf(comment?.reactions).toEqualTypeOf<
+            Record<string, number[]> | null | undefined
+        >()
     })
 })
 

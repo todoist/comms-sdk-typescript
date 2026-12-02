@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { CommsApi } from '../comms-api'
 import { captureRequest } from '../testUtils/msw-handlers'
 import { server } from '../testUtils/msw-setup'
@@ -339,6 +339,56 @@ describe('ThreadsClient — pins on the last comment', () => {
 
         expect(thread.lastComment?.pinnedDate).toEqual(new Date('2023-11-14T22:13:20Z'))
         expect(thread.lastComment?.pinnedBy).toBe(2)
+    })
+})
+
+describe('ThreadsClient — reactions', () => {
+    it('getThread returns the user IDs that reacted with each emoji', async () => {
+        server.use(
+            http.get(`${BASE}/threads/getone`, () =>
+                HttpResponse.json({ ...THREAD_RESPONSE, reactions: { '👍': [1, 2], '1️⃣': [3] } }),
+            ),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        const thread = await api.threads.getThread(THREAD_RESPONSE.id)
+
+        expect(thread.reactions).toEqual({ '👍': [1, 2], '1️⃣': [3] })
+        expectTypeOf(thread.reactions).toEqualTypeOf<Record<string, number[]> | null | undefined>()
+    })
+
+    it('keeps each emoji exactly as the API sends it, on the thread and its last comment', async () => {
+        // Camel-casing a key lowercases its first letter, which turns the circled M emoji
+        // into a different character that the API does not accept back.
+        const reactions = { 'Ⓜ️': [1], '👍🏽': [2], '1️⃣': [3] }
+        server.use(
+            http.get(`${BASE}/threads/getone`, () =>
+                HttpResponse.json({
+                    ...THREAD_RESPONSE,
+                    reactions,
+                    last_comment: {
+                        id: '7YpL3oZ4kZ9vP7Q1tR2sX41',
+                        content: 'Agreed',
+                        creator: 1,
+                        creator_name: 'Ana',
+                        thread_id: THREAD_RESPONSE.id,
+                        channel_id: TEST_CHANNEL_ID,
+                        posted_ts: 1_609_459_200,
+                        obj_index: 1,
+                        deleted: false,
+                        version: 1,
+                        workspace_id: 1,
+                        reactions,
+                    },
+                }),
+            ),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        const thread = await api.threads.getThread(THREAD_RESPONSE.id)
+
+        expect(thread.reactions).toEqual({ 'Ⓜ️': [1], '👍🏽': [2], '1️⃣': [3] })
+        expect(thread.lastComment?.reactions).toEqual({ 'Ⓜ️': [1], '👍🏽': [2], '1️⃣': [3] })
     })
 })
 
