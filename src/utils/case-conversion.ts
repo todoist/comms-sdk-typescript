@@ -16,12 +16,14 @@ function toSnakeCase(str: string): string {
 }
 
 /**
- * Response fields, by their API name, whose value is a map keyed by data rather
- * than by field names, so it is copied as received; only the field name itself is
- * converted. `reactions` is keyed by emoji, and camel-casing lowercases a key's
- * first letter, which turns `Ⓜ️` into `ⓜ️`, an emoji the API does not accept back.
+ * API field names are ASCII, so a key with any other character is data, such as
+ * an emoji in a reactions map, and is kept as received. Camel-casing it would
+ * lowercase its first letter, which turns `Ⓜ️` into `ⓜ️`, an emoji the API does
+ * not accept back.
  */
-const VERBATIM_FIELDS: ReadonlySet<string> = new Set(['reactions'])
+function isDataKey(key: string): boolean {
+    return /[\u0080-\u{10FFFF}]/u.test(key)
+}
 
 /**
  * @internal
@@ -34,8 +36,8 @@ export function camelCaseKeys(obj: unknown): unknown {
     if (isObject(obj)) {
         const result: Record<string, unknown> = {}
         for (const [key, value] of Object.entries(obj)) {
-            const camelKey = camelcase(key)
-            result[camelKey] = VERBATIM_FIELDS.has(key) ? value : camelCaseKeys(value)
+            const camelKey = isDataKey(key) ? key : camelcase(key)
+            result[camelKey] = camelCaseKeys(value)
         }
         return result
     }
