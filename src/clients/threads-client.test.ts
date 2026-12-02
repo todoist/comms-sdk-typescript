@@ -7,6 +7,7 @@ import {
     TEST_API_BASE_URL as BASE,
     TEST_API_TOKEN,
     TEST_CHANNEL_ID,
+    TEST_COMMENT_ID,
 } from '../testUtils/test-defaults'
 import { EVERYONE, EVERYONE_IN_THREAD } from '../types/enums'
 import { UuidV7Error } from '../utils/uuidv7'
@@ -367,7 +368,7 @@ describe('ThreadsClient — reactions', () => {
                     ...THREAD_RESPONSE,
                     reactions,
                     last_comment: {
-                        id: '7YpL3oZ4kZ9vP7Q1tR2sX41',
+                        id: TEST_COMMENT_ID,
                         content: 'Agreed',
                         creator: 1,
                         creator_name: 'Ana',
