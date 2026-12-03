@@ -169,7 +169,14 @@ export const ChannelObjectSchema = z.object({
     defaultGroups: z.array(z.string()).nullable().optional(),
     defaultRecipients: z.array(z.number()).nullable().optional(),
     isFavorited: z.boolean().nullable().optional(),
+    /** @deprecated The API always returns `0` here. Read `iconName` instead. */
     icon: z.number().nullable().optional(),
+    /**
+     * The channel's icon, one of `CHANNEL_ICON_NAMES`, or `null` for the
+     * default `#`. A newer API can return a name this SDK doesn't list yet;
+     * show the default for one you don't recognise.
+     */
+    iconName: z.string().nullable().optional(),
     version: z.number(),
     filters: z.record(z.string(), z.string()).nullable().optional(),
 })
