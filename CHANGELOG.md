@@ -1,3 +1,9 @@
+## [6.3.0](https://github.com/todoist/comms-sdk-typescript/compare/v6.2.3...v6.3.0) (2026-12-03)
+
+### Features
+
+* **channels:** set and read channel icons by name ([#171](https://github.com/todoist/comms-sdk-typescript/issues/171)) ([31e2624](https://github.com/todoist/comms-sdk-typescript/commit/31e2624ead4dd6cf12bc3a30f26994dcd6a50de2))
+
 ## [6.2.3](https://github.com/todoist/comms-sdk-typescript/compare/v6.2.2...v6.2.3) (2026-12-02)
 
 ### Bug Fixes
