@@ -46,11 +46,11 @@ export const WORKSPACE_PLANS = ['free', 'unlimited', 'business'] as const
  */
 export type WorkspacePlan = (typeof WORKSPACE_PLANS)[number] | (string & {})
 
-// Channel icons, as `iconName` sends and returns them. The backend only ever
-// appends to this list, and a newer server can return a name this SDK doesn't
-// list yet, so the schemas accept any string and the const array is a hint
-// for autocomplete and for callers that validate input. `null` is the
-// default `#` icon. The names match Todoist's project icons.
+// Channel icons, as `iconName` sends and returns them. `null` is the default
+// `#` icon. The backend only ever appends to this list, so a newer server can
+// return a name missing here: `Channel.iconName` reads one as `null`, the
+// default, which is how the backend asks clients to show an icon they don't
+// know. The names match Todoist's project icons.
 export const CHANNEL_ICON_NAMES = [
     'briefcase',
     'folder',
@@ -103,11 +103,8 @@ export const CHANNEL_ICON_NAMES = [
     'apple',
 ] as const
 
-/**
- * A channel icon name. Any string accepted; the listed values are the ones
- * the backend accepts today.
- */
-export type ChannelIconName = (typeof CHANNEL_ICON_NAMES)[number] | (string & {})
+/** A channel icon name, one of {@link CHANNEL_ICON_NAMES}. */
+export type ChannelIconName = (typeof CHANNEL_ICON_NAMES)[number]
 
 // Audiences that comment-creating endpoints can target alongside (or instead
 // of) individual `recipients` / custom `groups`.

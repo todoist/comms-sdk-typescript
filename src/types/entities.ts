@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { getFullCommsURL } from '../utils/url-helpers'
-import { USER_TYPES } from './enums'
+import { CHANNEL_ICON_NAMES, USER_TYPES } from './enums'
 
 // EVERYONE / EVERYONE_IN_THREAD / GROUP_ID_MARKERS / GroupId / GroupIdMarker
 // are defined in `./enums` (re-exported through `./index`) to keep this
@@ -173,10 +173,10 @@ export const ChannelObjectSchema = z.object({
     icon: z.number().nullable().optional(),
     /**
      * The channel's icon, one of `CHANNEL_ICON_NAMES`, or `null` for the
-     * default `#`. A newer API can return a name this SDK doesn't list yet;
-     * show the default for one you don't recognise.
+     * default `#`. A name this SDK doesn't list yet, from a newer API, reads
+     * as `null` rather than failing the parse.
      */
-    iconName: z.string().nullable().optional(),
+    iconName: z.enum(CHANNEL_ICON_NAMES).nullable().optional().catch(null),
     version: z.number(),
     filters: z.record(z.string(), z.string()).nullable().optional(),
 })

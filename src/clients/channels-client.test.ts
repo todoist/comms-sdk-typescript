@@ -1,7 +1,12 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { CommsApi } from '../comms-api'
-import { CHANNEL_ICON_NAMES } from '../index'
+import {
+    CHANNEL_ICON_NAMES,
+    type Channel,
+    type ChannelIconName,
+    type CreateChannelArgs,
+} from '../index'
 import { server } from '../testUtils/msw-setup'
 import {
     TEST_API_BASE_URL as BASE,
@@ -118,7 +123,7 @@ describe('ChannelsClient — wire serialization', () => {
 })
 
 describe('ChannelsClient — icon names in responses', () => {
-    it('keeps an icon name this SDK does not list yet', async () => {
+    it('reads an icon name this SDK does not list yet as the default icon', async () => {
         server.use(
             http.get(`${BASE}/channels/getone`, () =>
                 HttpResponse.json({ ...CHANNEL_RESPONSE, icon_name: 'icon-from-a-newer-api' }),
@@ -128,8 +133,20 @@ describe('ChannelsClient — icon names in responses', () => {
         const api = new CommsApi(TEST_API_TOKEN)
         const channel = await api.channels.getChannel(TEST_CHANNEL_ID)
 
-        expect(CHANNEL_ICON_NAMES).not.toContain('icon-from-a-newer-api')
-        expect(channel.iconName).toBe('icon-from-a-newer-api')
+        expect(channel.iconName).toBeNull()
+    })
+
+    it('types icon names as the listed names only', () => {
+        expectTypeOf<ChannelIconName>().toEqualTypeOf<(typeof CHANNEL_ICON_NAMES)[number]>()
+        expectTypeOf<Channel['iconName']>().toEqualTypeOf<ChannelIconName | null | undefined>()
+
+        const args: CreateChannelArgs = {
+            workspaceId: 1,
+            name: 'General',
+            // @ts-expect-error Only the names in CHANNEL_ICON_NAMES are accepted.
+            iconName: 'icon-from-a-newer-api',
+        }
+        void args
     })
 
     it('lists each icon name once', () => {
