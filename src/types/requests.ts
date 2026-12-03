@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { type Attachment, RequestAttachmentSchema } from './entities'
-import { NOTIFY_AUDIENCES } from './enums'
+import { CHANNEL_ICON_NAMES, NOTIFY_AUDIENCES } from './enums'
 
 /**
  * Create-side requests require an `id` on the wire. The SDK clients accept
@@ -22,14 +22,17 @@ export const CreateChannelArgsSchema = z.object({
     defaultGroups: z.array(z.string()).nullable().optional(),
     defaultRecipients: z.array(z.number()).nullable().optional(),
     isFavorited: z.boolean().nullable().optional(),
+    /** @deprecated The API ignores this. Set `iconName` instead. */
     icon: z.number().nullable().optional(),
+    /** One of `CHANNEL_ICON_NAMES`, or `null` for the default `#`. */
+    iconName: z.enum(CHANNEL_ICON_NAMES).nullable().optional(),
 })
 
 export type CreateChannelArgs = z.infer<typeof CreateChannelArgsSchema>
 
 export const UpdateChannelArgsSchema = z.object({
     id: z.string(),
-    name: z.string(),
+    name: z.string().optional(),
     color: z.number().nullable().optional(),
     public: z.boolean().nullable().optional(),
     description: z.string().nullable().optional(),
@@ -37,7 +40,10 @@ export const UpdateChannelArgsSchema = z.object({
     defaultGroups: z.array(z.string()).nullable().optional(),
     defaultRecipients: z.array(z.number()).nullable().optional(),
     isFavorited: z.boolean().nullable().optional(),
+    /** @deprecated The API ignores this. Set `iconName` instead. */
     icon: z.number().nullable().optional(),
+    /** One of `CHANNEL_ICON_NAMES`, or `null` to reset to the default `#`. */
+    iconName: z.enum(CHANNEL_ICON_NAMES).nullable().optional(),
 })
 
 export type UpdateChannelArgs = z.infer<typeof UpdateChannelArgsSchema>

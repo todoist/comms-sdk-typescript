@@ -1,6 +1,12 @@
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { CommsApi } from '../comms-api'
+import {
+    CHANNEL_ICON_NAMES,
+    type Channel,
+    type ChannelIconName,
+    type CreateChannelArgs,
+} from '../index'
 import { server } from '../testUtils/msw-setup'
 import {
     TEST_API_BASE_URL as BASE,
@@ -63,4 +69,87 @@ describe('ChannelsClient — wire serialization', () => {
             })
         },
     )
+
+    it('createChannel sends iconName as icon_name and returns it as iconName', async () => {
+        let body: Record<string, unknown> | undefined
+        server.use(
+            http.post(`${BASE}/channels/add`, async ({ request }) => {
+                body = (await request.json()) as Record<string, unknown>
+                return HttpResponse.json({ ...CHANNEL_RESPONSE, icon_name: 'heart' })
+            }),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        const channel = await api.channels.createChannel({
+            workspaceId: 1,
+            name: 'General',
+            iconName: 'heart',
+        })
+
+        expect(body).toMatchObject({ icon_name: 'heart' })
+        expect(channel.iconName).toBe('heart')
+    })
+
+    it('updateChannel sends only the fields given, without requiring name', async () => {
+        let body: Record<string, unknown> | undefined
+        server.use(
+            http.post(`${BASE}/channels/update`, async ({ request }) => {
+                body = (await request.json()) as Record<string, unknown>
+                return HttpResponse.json(CHANNEL_RESPONSE)
+            }),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.channels.updateChannel({ id: TEST_CHANNEL_ID, iconName: 'airplane' })
+
+        expect(body).toEqual({ id: TEST_CHANNEL_ID, icon_name: 'airplane' })
+    })
+
+    it('updateChannel sends icon_name: null to reset the icon to the default', async () => {
+        let body: Record<string, unknown> | undefined
+        server.use(
+            http.post(`${BASE}/channels/update`, async ({ request }) => {
+                body = (await request.json()) as Record<string, unknown>
+                return HttpResponse.json({ ...CHANNEL_RESPONSE, icon_name: null })
+            }),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        const channel = await api.channels.updateChannel({ id: TEST_CHANNEL_ID, iconName: null })
+
+        expect(body).toEqual({ id: TEST_CHANNEL_ID, icon_name: null })
+        expect(channel.iconName).toBeNull()
+    })
+})
+
+describe('ChannelsClient — icon names in responses', () => {
+    it('reads an icon name this SDK does not list yet as the default icon', async () => {
+        server.use(
+            http.get(`${BASE}/channels/getone`, () =>
+                HttpResponse.json({ ...CHANNEL_RESPONSE, icon_name: 'icon-from-a-newer-api' }),
+            ),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        const channel = await api.channels.getChannel(TEST_CHANNEL_ID)
+
+        expect(channel.iconName).toBeNull()
+    })
+
+    it('types icon names as the listed names only', () => {
+        expectTypeOf<ChannelIconName>().toEqualTypeOf<(typeof CHANNEL_ICON_NAMES)[number]>()
+        expectTypeOf<Channel['iconName']>().toEqualTypeOf<ChannelIconName | null | undefined>()
+
+        const args: CreateChannelArgs = {
+            workspaceId: 1,
+            name: 'General',
+            // @ts-expect-error Only the names in CHANNEL_ICON_NAMES are accepted.
+            iconName: 'icon-from-a-newer-api',
+        }
+        void args
+    })
+
+    it('lists each icon name once', () => {
+        expect(new Set(CHANNEL_ICON_NAMES).size).toBe(CHANNEL_ICON_NAMES.length)
+    })
 })

@@ -82,6 +82,7 @@ export class ChannelsClient extends BaseClient {
      * @param args.name - The channel name.
      * @param args.description - Optional channel description.
      * @param args.color - Optional channel color.
+     * @param args.iconName - Optional channel icon, one of `CHANNEL_ICON_NAMES`. Leave it out, or pass `null`, for the default `#`.
      * @param args.userIds - Optional array of user IDs to add to the channel.
      * @param args.public - Optional flag to make the channel public.
      * @returns The created channel object.
@@ -105,15 +106,24 @@ export class ChannelsClient extends BaseClient {
     }
 
     /**
-     * Partial update of an existing channel.
+     * Partial update of an existing channel. Only the fields passed change.
      *
      * @param args - The arguments for updating a channel.
      * @param args.id - The channel ID.
      * @param args.name - Optional new channel name.
      * @param args.description - Optional new channel description.
      * @param args.color - Optional new channel color.
+     * @param args.iconName - Optional new channel icon, one of `CHANNEL_ICON_NAMES`, or `null` to reset it to the default `#`.
      * @param args.public - Optional flag to change channel visibility.
      * @returns The updated channel object.
+     *
+     * @example
+     * ```typescript
+     * const channel = await api.channels.updateChannel({
+     *   id: 'CQ7yksHFbYFrSPVTaHVCs',
+     *   iconName: 'airplane',
+     * })
+     * ```
      */
     updateChannel(args: UpdateChannelArgs): Promise<Channel> {
         return this.simple('POST', 'update', { ...args }, this.channelSchema)

@@ -46,6 +46,66 @@ export const WORKSPACE_PLANS = ['free', 'unlimited', 'business'] as const
  */
 export type WorkspacePlan = (typeof WORKSPACE_PLANS)[number] | (string & {})
 
+// Channel icons, as `iconName` sends and returns them. `null` is the default
+// `#` icon. The backend only ever appends to this list, so a newer server can
+// return a name missing here: `Channel.iconName` reads one as `null`, the
+// default, which is how the backend asks clients to show an icon they don't
+// know. The names match Todoist's project icons.
+export const CHANNEL_ICON_NAMES = [
+    'briefcase',
+    'folder',
+    'diagram',
+    'headset',
+    'microphone',
+    'flag',
+    'bullseye',
+    'house',
+    'heart',
+    'airplane',
+    'gift',
+    'pin',
+    'school_cap',
+    'lightbulb',
+    'star',
+    'command_prompt',
+    'laptop',
+    'envelope',
+    'calendar',
+    'person',
+    'sofa',
+    'cup_and_heat_waves',
+    'paintpalette',
+    'broom',
+    'sun_max',
+    'moon',
+    'beach_umbrella',
+    'pizza',
+    'checkmark_line_3',
+    'basketball',
+    'face_smiling',
+    'dog',
+    'dollarsign',
+    'smartphone',
+    'person_2',
+    'chart_line_uptrend_xyaxis_in_square',
+    'laboratory_flask',
+    'telescope',
+    'book',
+    'document',
+    'sparkles',
+    'video',
+    'paintbrush',
+    'puzzlepiece_extension',
+    'clock',
+    'pills',
+    'birthday_cake',
+    'stethoscope',
+    'apple',
+] as const
+
+/** A channel icon name, one of {@link CHANNEL_ICON_NAMES}. */
+export type ChannelIconName = (typeof CHANNEL_ICON_NAMES)[number]
+
 // Audiences that comment-creating endpoints can target alongside (or instead
 // of) individual `recipients` / custom `groups`.
 export const NOTIFY_AUDIENCES = ['channel', 'thread'] as const
