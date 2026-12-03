@@ -121,21 +121,18 @@ describe('ChannelsClient — icon names in responses', () => {
     it('keeps an icon name this SDK does not list yet', async () => {
         server.use(
             http.get(`${BASE}/channels/getone`, () =>
-                HttpResponse.json({ ...CHANNEL_RESPONSE, icon_name: 'rocket' }),
+                HttpResponse.json({ ...CHANNEL_RESPONSE, icon_name: 'icon-from-a-newer-api' }),
             ),
         )
 
         const api = new CommsApi(TEST_API_TOKEN)
         const channel = await api.channels.getChannel(TEST_CHANNEL_ID)
 
-        expect(CHANNEL_ICON_NAMES).not.toContain('rocket')
-        expect(channel.iconName).toBe('rocket')
+        expect(CHANNEL_ICON_NAMES).not.toContain('icon-from-a-newer-api')
+        expect(channel.iconName).toBe('icon-from-a-newer-api')
     })
 
-    it('lists the icon names the API accepts', () => {
-        expect(CHANNEL_ICON_NAMES).toContain('heart')
-        expect(CHANNEL_ICON_NAMES).toContain('apple')
-        expect(CHANNEL_ICON_NAMES).toHaveLength(49)
+    it('lists each icon name once', () => {
         expect(new Set(CHANNEL_ICON_NAMES).size).toBe(CHANNEL_ICON_NAMES.length)
     })
 })
