@@ -466,6 +466,11 @@ export const ConversationMessageObjectSchema = z.object({
     actions: z.array(z.unknown()).nullable().optional(),
     objIndex: z.number().nullable().optional(),
     lastEdited: z.date().nullable().optional(),
+    /** Whether the message was deleted. The API keeps a deleted message, with "-" as its content. */
+    deleted: z.boolean().nullable().optional(),
+    /**
+     * @deprecated Use `deleted`. The API sends `deleted`, never `is_deleted`; this mirrors it.
+     */
     isDeleted: z.boolean().nullable().optional(),
     pinnedDate: z.date().nullable().optional(),
     pinnedBy: z.number().nullable().optional(),
@@ -478,6 +483,8 @@ export const ConversationMessageObjectSchema = z.object({
 export function createConversationMessageSchema(linkBaseUrl?: string) {
     return ConversationMessageObjectSchema.transform((data) => ({
         ...data,
+        // Spread, not assign, so isDeleted stays optional in the inferred type.
+        ...(data.isDeleted == null && data.deleted != null ? { isDeleted: data.deleted } : {}),
         url: getFullCommsURL(
             {
                 workspaceId: data.workspaceId,
