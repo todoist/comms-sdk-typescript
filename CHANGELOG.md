@@ -1,3 +1,9 @@
+## [6.3.1](https://github.com/todoist/comms-sdk-typescript/compare/v6.3.0...v6.3.1) (2026-12-04)
+
+### Bug Fixes
+
+* keep the deleted flag the API sends on conversation messages ([#172](https://github.com/todoist/comms-sdk-typescript/issues/172)) ([99a4e7a](https://github.com/todoist/comms-sdk-typescript/commit/99a4e7ae7a63725150cae258eb4904a0198aaea2))
+
 ## [6.3.0](https://github.com/todoist/comms-sdk-typescript/compare/v6.2.3...v6.3.0) (2026-12-03)
 
 ### Features
