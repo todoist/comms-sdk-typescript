@@ -32,6 +32,17 @@ Reviewers, Doistbot included, apply these to every change:
 - [Public API](.agents/checks/public-api.md): what consumers see, and the version it releases.
 - [Evidence](.agents/checks/evidence.md): claims backed by what ran.
 
+## Pull request descriptions
+
+Fill in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) and follow the guidance in its comments. Reviewers are busy and may not know this part of the SDK:
+
+- **Plain language.** Explain the PR as you would out loud to a teammate. Explain any project term the first time you use it.
+- **Why and what, not how.** In TL;DR, Why and What changes, don't narrate the diff or name internal files, functions, types or modules. Describe what changes for the code calling the SDK; public methods, arguments and exported types are what callers write, so those are fine.
+- **Short.** Open with a one or two sentence TL;DR. If the description no longer fits on one screen, cut it or link to the issue.
+- **Diagrams over paragraphs** when a change alters a flow: a before/after Mermaid diagram.
+- **Nothing invented.** Don't add sections the template doesn't have, and don't restate test names.
+- **Re-read before opening the PR.** Read it as a reviewer who has never seen this code. Cut any sentence that repeats the diff, names an internal symbol, or uses a term you haven't explained.
+
 ## Commands
 
 ```bash
