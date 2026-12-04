@@ -224,3 +224,43 @@ describe('ConversationMessagesClient — pins', () => {
         ])
     })
 })
+
+describe('ConversationMessagesClient — deleted messages', () => {
+    // The API keeps a deleted message in place, with "-" as its content and `deleted: true`.
+    const DELETED_MESSAGE_RESPONSE = { ...MESSAGE_RESPONSE, id: 2, content: '-', deleted: true }
+
+    it('getMessages keeps the deleted flag the API sends', async () => {
+        server.use(
+            http.get(`${BASE}/conversation_messages/get`, () =>
+                HttpResponse.json([
+                    { ...MESSAGE_RESPONSE, deleted: false },
+                    DELETED_MESSAGE_RESPONSE,
+                ]),
+            ),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        const messages = await api.conversationMessages.getMessages({
+            conversationId: TEST_CONVERSATION_ID,
+        })
+
+        expect(messages.map((m) => [m.id, m.deleted, m.isDeleted])).toEqual([
+            ['1', false, false],
+            ['2', true, true],
+        ])
+    })
+
+    it('getMessage keeps the deleted flag the API sends', async () => {
+        server.use(
+            http.get(`${BASE}/conversation_messages/getone`, () =>
+                HttpResponse.json(DELETED_MESSAGE_RESPONSE),
+            ),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        const message = await api.conversationMessages.getMessage('2')
+
+        expect(message.deleted).toBe(true)
+        expect(message.isDeleted).toBe(true)
+    })
+})
