@@ -8,6 +8,7 @@ import {
     TEST_CONVERSATION_ID,
     TEST_MESSAGE_ID,
 } from '../testUtils/test-defaults'
+import type { ConversationMessage } from '../types/entities'
 import { generateId } from '../utils/uuidv7'
 
 // The transport layer parses JSON, camelCases keys, and turns `*_ts`
@@ -262,5 +263,19 @@ describe('ConversationMessagesClient — deleted messages', () => {
 
         expect(message.deleted).toBe(true)
         expect(message.isDeleted).toBe(true)
+    })
+
+    it('keeps isDeleted and deleted optional in the ConversationMessage type', () => {
+        // Compiles only while neither field is required, so typed fixtures without them still work.
+        const message: ConversationMessage = {
+            id: '1',
+            content: 'hi',
+            creator: 1,
+            conversationId: TEST_CONVERSATION_ID,
+            posted: new Date(),
+            workspaceId: 1,
+            url: 'https://comms.todoist.com/1/msg/1',
+        }
+        expect(message).not.toHaveProperty('isDeleted')
     })
 })

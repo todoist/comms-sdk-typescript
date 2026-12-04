@@ -483,7 +483,8 @@ export const ConversationMessageObjectSchema = z.object({
 export function createConversationMessageSchema(linkBaseUrl?: string) {
     return ConversationMessageObjectSchema.transform((data) => ({
         ...data,
-        isDeleted: data.isDeleted ?? data.deleted,
+        // Spread, not assign, so isDeleted stays optional in the inferred type.
+        ...(data.isDeleted == null && data.deleted != null ? { isDeleted: data.deleted } : {}),
         url: getFullCommsURL(
             {
                 workspaceId: data.workspaceId,
