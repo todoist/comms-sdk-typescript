@@ -207,10 +207,13 @@ export type SetStatusArgs = {
 // Search
 export const SEARCH_TYPES = ['threads', 'messages', 'conversations', 'all'] as const
 export type SearchType = (typeof SEARCH_TYPES)[number]
+export const SEARCH_SORTS = ['relevance', 'date', 'oldest'] as const
+export type SearchSort = (typeof SEARCH_SORTS)[number]
 
 type SearchArgsCommon = {
     workspaceId: number
     type?: SearchType
+    sort?: SearchSort
     channelIds?: string[]
     authorIds?: number[]
     dateFrom?: string

@@ -10,6 +10,7 @@ import {
     TEST_CONVERSATION_ID,
     TEST_MESSAGE_ID,
     TEST_THREAD_ID,
+    mockUser,
 } from '../testUtils/test-defaults'
 import { type SearchResult, SearchResultSchema, type SearchResultType } from '../types/entities'
 
@@ -149,6 +150,78 @@ describe('SearchClient — request parameters', () => {
         await api.search.search({ query: 'match', workspaceId: 1 })
 
         expect(captured.params.has('type')).toBe(false)
+    })
+
+    describe('mentionSelf', () => {
+        function answerSessionUser(id: number) {
+            server.use(
+                http.get(`${BASE}/users/get_session_user`, () =>
+                    HttpResponse.json({ ...mockUser, id }),
+                ),
+            )
+        }
+
+        it('sends the session user as to_user_id with an empty query', async () => {
+            answerSessionUser(42)
+            const captured = captureSearchParams()
+
+            const api = new CommsApi(TEST_API_TOKEN)
+            await api.search.search({ workspaceId: 1, mentionSelf: true })
+
+            expect(captured.params.get('to_user_id')).toBe('42')
+            expect(captured.params.get('query')).toBe('')
+            expect(captured.params.has('mention_self')).toBe(false)
+        })
+
+        it('keeps the query next to to_user_id', async () => {
+            answerSessionUser(42)
+            const captured = captureSearchParams()
+
+            const api = new CommsApi(TEST_API_TOKEN)
+            await api.search.search({ query: 'match', workspaceId: 1, mentionSelf: true })
+
+            expect(captured.params.get('to_user_id')).toBe('42')
+            expect(captured.params.get('query')).toBe('match')
+        })
+
+        it('leaves out to_user_id when mentionSelf is false', async () => {
+            const captured = captureSearchParams()
+
+            const api = new CommsApi(TEST_API_TOKEN)
+            await api.search.search({ query: 'match', workspaceId: 1, mentionSelf: false })
+
+            expect(captured.params.has('to_user_id')).toBe(false)
+            expect(captured.params.has('mention_self')).toBe(false)
+        })
+    })
+
+    it('sends dateFrom as after_ts at the start of the UTC day', async () => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.search.search({ query: 'match', workspaceId: 1, dateFrom: '2026-11-13' })
+
+        expect(captured.params.get('after_ts')).toBe('1794528000')
+        expect(captured.params.has('date_from')).toBe(false)
+    })
+
+    it('sends dateTo as before_ts at the end of the UTC day', async () => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.search.search({ query: 'match', workspaceId: 1, dateTo: '2026-12-04' })
+
+        expect(captured.params.get('before_ts')).toBe('1796428799')
+        expect(captured.params.has('date_to')).toBe(false)
+    })
+
+    it('sends the sort order', async () => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.search.search({ query: 'match', workspaceId: 1, sort: 'date' })
+
+        expect(captured.params.get('sort')).toBe('date')
     })
 })
 

@@ -7,12 +7,20 @@ import {
     type SearchThreadResponse,
 } from '../types/entities'
 import type { SearchArgs, SearchConversationArgs, SearchThreadArgs } from '../types/requests'
-import { BaseClient } from './base-client'
+import { BaseClient, type ClientConfig } from './base-client'
+import { UsersClient } from './users-client'
 
 /**
  * Client for interacting with Comms search endpoints.
  */
 export class SearchClient extends BaseClient {
+    private readonly users: UsersClient
+
+    constructor(config: ClientConfig) {
+        super(config)
+        this.users = new UsersClient(config)
+    }
+
     /**
      * Searches across all threads and conversations in a workspace.
      *
@@ -22,9 +30,10 @@ export class SearchClient extends BaseClient {
      * @param args.type - Optional result type. `conversations` matches group chat titles, and its results have no `messageId`. When omitted, results are threads, comments, and messages.
      * @param args.channelIds - Optional array of channel IDs to filter by.
      * @param args.authorIds - Optional array of author user IDs to filter by.
-     * @param args.mentionSelf - Optional flag to filter by mentions of the current user. When true, `query` may be omitted.
-     * @param args.dateFrom - Optional start date for filtering (YYYY-MM-DD).
-     * @param args.dateTo - Optional end date for filtering (YYYY-MM-DD).
+     * @param args.mentionSelf - Optional flag to filter by mentions of the current user. When true, `query` may be omitted. Adds a request for the session user.
+     * @param args.dateFrom - Optional start date for filtering (YYYY-MM-DD, inclusive, UTC).
+     * @param args.dateTo - Optional end date for filtering (YYYY-MM-DD, inclusive, UTC).
+     * @param args.sort - Optional result order. The API defaults to `relevance`.
      * @param args.limit - Optional limit on number of results returned.
      * @param args.cursor - Optional cursor for pagination.
      * @returns Search results with pagination.
@@ -37,15 +46,19 @@ export class SearchClient extends BaseClient {
      * })
      * ```
      */
-    search(args: SearchArgs): Promise<SearchResponse> {
+    async search(args: SearchArgs): Promise<SearchResponse> {
         const params: Record<string, unknown> = { workspace_id: args.workspaceId }
         if (args.query !== undefined) params.query = args.query
         if (args.type) params.type = args.type
+        if (args.sort) params.sort = args.sort
         if (args.channelIds) params.channel_ids = args.channelIds
         if (args.authorIds) params.author_ids = args.authorIds
-        if (args.mentionSelf !== undefined) params.mention_self = args.mentionSelf
-        if (args.dateFrom) params.date_from = args.dateFrom
-        if (args.dateTo) params.date_to = args.dateTo
+        if (args.mentionSelf) {
+            params.query = args.query ?? ''
+            params.to_user_id = (await this.users.getSessionUser()).id
+        }
+        if (args.dateFrom) params.after_ts = Date.parse(`${args.dateFrom}T00:00:00Z`) / 1000
+        if (args.dateTo) params.before_ts = Date.parse(`${args.dateTo}T23:59:59Z`) / 1000
         if (args.limit) params.limit = args.limit
         if (args.cursor) params.cursor_mark = args.cursor
 
