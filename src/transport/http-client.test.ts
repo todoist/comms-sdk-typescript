@@ -2,7 +2,8 @@ import { ApiRequestError, NetworkError } from '@todoist/sdk-core'
 import { routeDefaultFetchToGlobal } from '@todoist/sdk-core/testing'
 import { vi } from 'vitest'
 import { CommsRequestError } from '../types/errors'
-import { isSuccess, request } from './http-client'
+import type { CustomFetchResponse } from '../types/http'
+import { isSuccess, request, type RequestArgs } from './http-client'
 
 const mockFetch = vi.fn()
 global.fetch = mockFetch as unknown as typeof fetch
@@ -456,5 +457,300 @@ describe('httpClient', () => {
             expect(isSuccess({ status: 404, data: {}, headers: {} })).toBe(false)
             expect(isSuccess({ status: 500, data: {}, headers: {} })).toBe(false)
         })
+    })
+})
+
+function createJsonResponse(body: unknown, status: number = 200): Response {
+    return new Response(body === undefined ? null : JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+    })
+}
+
+function createCustomFetchResponse(body: unknown, status: number = 200): CustomFetchResponse {
+    return {
+        ok: status >= 200 && status < 300,
+        status,
+        statusText: 'OK',
+        headers: { 'content-type': 'application/json' },
+        text: () => Promise.resolve(body === undefined ? '' : JSON.stringify(body)),
+        json: () => Promise.resolve(body),
+    }
+}
+
+/** A fetch that never answers, and rejects with the signal's reason once it aborts. */
+function hangUntilAborted(_url: string, options?: RequestInit): Promise<Response> {
+    return new Promise((_resolve, reject) => {
+        const signal = options?.signal ?? undefined
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+}
+
+function createFetchFailure(cause: unknown): TypeError {
+    const error = new TypeError('fetch failed')
+    error.cause = cause
+    return error
+}
+
+/** A `GET` of `https://api.test.com/users`, with `overrides` on top. */
+function getUsers<T = unknown>(overrides: Partial<RequestArgs> = {}) {
+    return request<T>({
+        httpMethod: 'GET',
+        baseUri: 'https://api.test.com',
+        relativePath: 'users',
+        apiToken: 'token',
+        ...overrides,
+    })
+}
+
+describe('request transport', () => {
+    beforeEach(() => {
+        vi.restoreAllMocks()
+        vi.useRealTimers()
+        mockFetch.mockReset()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('sends the request with a signal that times it out', async () => {
+        mockFetch.mockResolvedValueOnce(createJsonResponse({ id: 1 }))
+
+        const response = await getUsers()
+
+        expect(response).toMatchObject({ status: 200, data: { id: 1 } })
+        expect(mockFetch).toHaveBeenCalledWith(
+            'https://api.test.com/users',
+            expect.objectContaining({ method: 'GET', signal: expect.any(AbortSignal) }),
+        )
+    })
+
+    it('does not retry when cancelling the ignored body fails', async () => {
+        const body = new ReadableStream({
+            cancel: () => Promise.reject(new Error('cancel failed')),
+        })
+        mockFetch.mockResolvedValueOnce(new Response(body, { status: 200 }))
+
+        await expect(
+            request({
+                httpMethod: 'POST',
+                baseUri: 'https://api.test.com',
+                relativePath: 'comments/remove',
+                apiToken: 'token',
+                ignoreResponseBody: true,
+            }),
+        ).resolves.toMatchObject({ status: 200 })
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends through the customFetch, with the timeout and a signal, when one is given', async () => {
+        const customFetch = vi.fn().mockResolvedValue(createCustomFetchResponse({ id: 1 }))
+
+        const response = await getUsers({ customFetch })
+
+        expect(response).toMatchObject({ status: 200, data: { id: 1 } })
+        expect(mockFetch).not.toHaveBeenCalled()
+        expect(customFetch).toHaveBeenCalledWith(
+            'https://api.test.com/users',
+            expect.objectContaining({
+                method: 'GET',
+                timeout: 30000,
+                signal: expect.any(AbortSignal),
+            }),
+        )
+        expect(customFetch.mock.calls[0][1]).not.toHaveProperty('ignoreResponseBody')
+    })
+
+    it('retries timeout failures consistently', async () => {
+        vi.useFakeTimers()
+
+        mockFetch
+            .mockImplementationOnce(hangUntilAborted)
+            .mockResolvedValueOnce(createJsonResponse({ id: 1 }))
+
+        const requestPromise = getUsers({ maxRetries: 1 })
+
+        await vi.advanceTimersByTimeAsync(30_000)
+        // Past the retry backoff, which doesn't fire immediately.
+        await vi.advanceTimersByTimeAsync(100)
+
+        const response = await requestPromise
+
+        expect(mockFetch).toHaveBeenCalledTimes(2)
+        expect(response.status).toBe(200)
+    })
+
+    it('rejects a request that gets no answer in time', async () => {
+        vi.useFakeTimers()
+
+        mockFetch.mockImplementationOnce(hangUntilAborted)
+
+        const requestPromise = getUsers({ maxRetries: 0 })
+        const requestExpectation = expect(requestPromise).rejects.toThrow(
+            'Request timed out after 30000ms',
+        )
+
+        await vi.advanceTimersByTimeAsync(30_000)
+
+        await requestExpectation
+    })
+
+    it('times out a customFetch that ignores its signal', async () => {
+        vi.useFakeTimers()
+
+        const customFetch = vi.fn(() => new Promise<CustomFetchResponse>(() => undefined))
+
+        const requestPromise = getUsers({ maxRetries: 0, customFetch })
+        const requestExpectation = expect(requestPromise).rejects.toThrow(
+            'Request timed out after 30000ms',
+        )
+
+        await vi.advanceTimersByTimeAsync(30_000)
+
+        await requestExpectation
+    })
+})
+
+describe('request transport failures', () => {
+    beforeEach(() => {
+        vi.restoreAllMocks()
+        vi.useRealTimers()
+        mockFetch.mockReset()
+    })
+
+    it('reports the underlying cause and the attempt count', async () => {
+        const cause = Object.assign(new Error('getaddrinfo ENOTFOUND comms.todoist.com'), {
+            code: 'ENOTFOUND',
+        })
+        mockFetch.mockRejectedValue(createFetchFailure(cause))
+
+        await expect(getUsers({ maxRetries: 1 })).rejects.toThrow(
+            'fetch failed (ENOTFOUND: getaddrinfo ENOTFOUND comms.todoist.com) after 2 attempts',
+        )
+    })
+
+    it("keeps sdk-core's NetworkError as the cause, and the original error under it", async () => {
+        const transportError = createFetchFailure(new Error('read ECONNRESET'))
+        mockFetch.mockRejectedValue(transportError)
+
+        const error = await getUsers({ maxRetries: 0 }).catch((caught: unknown) => caught)
+
+        expect(error).toBeInstanceOf(CommsRequestError)
+        const cause = (error as CommsRequestError).cause
+        expect(cause).toBeInstanceOf(NetworkError)
+        expect(cause).toMatchObject({ attempts: 1, timedOut: false, cause: transportError })
+    })
+
+    it('does not retry an error that is not a failed connection', async () => {
+        const invalid = new TypeError('Invalid URL')
+        mockFetch.mockRejectedValue(invalid)
+
+        const error = await getUsers().catch((caught: unknown) => caught)
+
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+        expect(error).toBeInstanceOf(CommsRequestError)
+        expect(error).toMatchObject({ message: 'Invalid URL', cause: invalid })
+    })
+
+    it('passes on a CommsRequestError a customFetch rejects with, as it is', async () => {
+        const fromCaller = new CommsRequestError('Request failed with status 404', {
+            httpStatusCode: 404,
+            responseData: { error_code: 404 },
+        })
+        const customFetch = vi.fn().mockRejectedValue(fromCaller)
+
+        const error = await getUsers({ customFetch }).catch((caught: unknown) => caught)
+
+        expect(customFetch).toHaveBeenCalledTimes(1)
+        expect(error).toBe(fromCaller)
+    })
+
+    it('unwraps the first address of an aggregated connect failure', async () => {
+        const aggregate = new AggregateError(
+            [
+                Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:443'), {
+                    code: 'ECONNREFUSED',
+                }),
+            ],
+            'all attempts failed',
+        )
+        mockFetch.mockRejectedValue(createFetchFailure(aggregate))
+
+        await expect(getUsers({ maxRetries: 0 })).rejects.toThrow(
+            'fetch failed (all attempts failed <- ECONNREFUSED: connect ECONNREFUSED 10.0.0.1:443)',
+        )
+    })
+
+    it('leaves a causeless failure message unchanged', async () => {
+        mockFetch.mockRejectedValue(new TypeError('fetch failed'))
+
+        await expect(getUsers({ maxRetries: 0 })).rejects.toThrow(/^fetch failed$/)
+    })
+})
+
+describe('request backoff', () => {
+    beforeEach(() => {
+        vi.restoreAllMocks()
+        vi.useRealTimers()
+        mockFetch.mockReset()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('retries a connection the server retired, identified by its cause code', async () => {
+        // Not a TypeError, so only the cause code marks this as retryable.
+        const goaway = new Error('socket error')
+        goaway.cause = Object.assign(new Error('HTTP/2: "GOAWAY" frame received with code 0'), {
+            code: 'UND_ERR_SOCKET',
+        })
+        mockFetch.mockRejectedValueOnce(goaway).mockResolvedValueOnce(createJsonResponse({ id: 1 }))
+
+        const response = await getUsers({ maxRetries: 1 })
+
+        expect(mockFetch).toHaveBeenCalledTimes(2)
+        expect(response.status).toBe(200)
+    })
+
+    it('retries a coded error thrown directly by a custom fetch', async () => {
+        // No cause, not a TypeError: the code on the error itself is the only
+        // thing marking it retryable.
+        const socketError = Object.assign(new Error('socket error'), { code: 'UND_ERR_SOCKET' })
+        const customFetch = vi
+            .fn()
+            .mockRejectedValueOnce(socketError)
+            .mockResolvedValueOnce(createCustomFetchResponse({ id: 1 }))
+
+        const response = await getUsers({ maxRetries: 1, customFetch })
+
+        expect(customFetch).toHaveBeenCalledTimes(2)
+        expect(response.status).toBe(200)
+    })
+
+    it('waits longer before each attempt so a retry can land on a new connection', async () => {
+        vi.useFakeTimers()
+        // Full jitter, so the delays are the whole computed backoff.
+        vi.spyOn(Math, 'random').mockReturnValue(1)
+
+        mockFetch.mockRejectedValue(new TypeError('fetch failed'))
+
+        const requestPromise = getUsers()
+        const requestExpectation = expect(requestPromise).rejects.toThrow('after 4 attempts')
+
+        await vi.advanceTimersByTimeAsync(0)
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+
+        await vi.advanceTimersByTimeAsync(100)
+        expect(mockFetch).toHaveBeenCalledTimes(2)
+
+        await vi.advanceTimersByTimeAsync(400)
+        expect(mockFetch).toHaveBeenCalledTimes(3)
+
+        await vi.advanceTimersByTimeAsync(1600)
+        expect(mockFetch).toHaveBeenCalledTimes(4)
+
+        await requestExpectation
     })
 })

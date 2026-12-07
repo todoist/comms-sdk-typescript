@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { CommsRequestError } from '../types/errors'
 import { closeDefaultDispatcher } from './default-transport'
-import { fetchWithRetry } from './fetch-with-retry'
+import { request } from './http-client'
 
 // Exercise the real transport, sdk-core's default fetch (undici's own `fetch`
 // on Node), against a real local server. This file doesn't import the MSW
@@ -73,14 +73,21 @@ afterAll(async () => {
     await new Promise<void>((resolve) => httpServer.close(() => resolve()))
 })
 
+function getThreads() {
+    return request({ httpMethod: 'GET', baseUri, relativePath: 'threads' })
+}
+
 describe('the real transport', () => {
     it.each(Object.keys(ENCODERS))(
         'decodes a %s body and camel-cases its keys',
         async (encoding) => {
-            const response = await fetchWithRetry<{ results: { threadId: string }[] }>(
-                `${baseUri}/threads?encoding=${encoding}`,
-                { method: 'GET', headers: { 'accept-encoding': encoding } },
-            )
+            const response = await request<{ results: { threadId: string }[] }>({
+                httpMethod: 'GET',
+                baseUri,
+                relativePath: 'threads',
+                payload: { encoding },
+                headers: { 'accept-encoding': encoding },
+            })
 
             expect(response.status).toBe(200)
             expect(response.data.results).toHaveLength(200)
@@ -90,16 +97,24 @@ describe('the real transport', () => {
     )
 
     it('reads an empty body that names an encoding as no data', async () => {
-        const response = await fetchWithRetry(`${baseUri}/empty`, { method: 'GET' }, 0)
+        const response = await request({
+            httpMethod: 'GET',
+            baseUri,
+            relativePath: 'empty',
+            maxRetries: 0,
+        })
 
         expect(response.status).toBe(200)
         expect(response.data).toBeUndefined()
     })
 
     it("puts an error response's request id on the error", async () => {
-        const error = await fetchWithRetry(`${baseUri}/missing`, { method: 'GET' }, 0).catch(
-            (caught: unknown) => caught,
-        )
+        const error = await request({
+            httpMethod: 'GET',
+            baseUri,
+            relativePath: 'missing',
+            maxRetries: 0,
+        }).catch((caught: unknown) => caught)
 
         expect(error).toBeInstanceOf(CommsRequestError)
         expect(error).toMatchObject({ httpStatusCode: 404, requestId: 'req-404' })
@@ -108,20 +123,20 @@ describe('the real transport', () => {
     it('sends nothing through the global fetch', async () => {
         const globalFetch = vi.spyOn(globalThis, 'fetch')
 
-        await fetchWithRetry(`${baseUri}/threads`, { method: 'GET' })
+        await getThreads()
 
         expect(globalFetch).not.toHaveBeenCalled()
     })
 
     it('closes idle connections on closeDefaultDispatcher, and the next request opens a new one', async () => {
-        await fetchWithRetry(`${baseUri}/threads`, { method: 'GET' })
+        await getThreads()
         const opened = connections
 
-        await fetchWithRetry(`${baseUri}/threads`, { method: 'GET' })
+        await getThreads()
         expect(connections).toBe(opened)
 
         await closeDefaultDispatcher()
-        const response = await fetchWithRetry(`${baseUri}/threads`, { method: 'GET' })
+        const response = await getThreads()
 
         expect(response.status).toBe(200)
         expect(connections).toBe(opened + 1)
