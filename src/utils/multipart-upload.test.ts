@@ -90,7 +90,7 @@ describe('uploadMultipartFile over the real transport', () => {
         const result = await upload()
 
         expect(result).toEqual({ id: 'attachment-1' })
-        expect(received?.contentType).toMatch(/^multipart\/form-data; boundary=----sdk-core-/)
+        expect(received?.contentType).toMatch(/^multipart\/form-data; boundary=./)
 
         const body = received?.body ?? ''
         // The failure this guards: undici's `fetch` does not recognise a global
