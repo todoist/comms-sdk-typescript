@@ -32,7 +32,7 @@ First, generate a secure random state parameter to prevent CSRF attacks:
 import { getAuthStateParameter } from '@todoist/comms-sdk'
 
 const state = getAuthStateParameter()
-// Returns a UUID v4 string like: "550e8400-e29b-41d4-a716-446655440000"
+// Returns 128 random bits as 32 hex characters, like: "9f86d081884c7d659a2feaa0c55ad015"
 
 // Store this in your session to verify later
 req.session.oauthState = state
@@ -150,6 +150,8 @@ if (success) {
     console.log('Token revoked successfully')
 }
 ```
+
+The client ID and secret go in an `Authorization: Basic` header, as [RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009) describes. A revocation the server refuses rejects with a `CommsRequestError`.
 
 **Function Signature:**
 
