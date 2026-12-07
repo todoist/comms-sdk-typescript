@@ -19,11 +19,13 @@ vi.mock('../transport/http-dispatcher', async (importOriginal) => {
 // Create MSW server instance
 export const server = setupServer()
 
+// Only warn on unhandled requests instead of error, since transport/http-client.test.ts
+// uses direct fetch mocking which bypasses MSW
+export const listenOptions = { onUnhandledFrame: 'warn' } as const
+
 // Start server before all tests
 beforeAll(() => {
-    // Only warn on unhandled requests instead of error, since transport/http-client.test.ts
-    // uses direct fetch mocking which bypasses MSW
-    server.listen({ onUnhandledRequest: 'warn' })
+    server.listen(listenOptions)
 })
 
 // Reset handlers after each test

@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { server } from '../testUtils/msw-setup'
+import { listenOptions, server } from '../testUtils/msw-setup'
 import { CommsRequestError } from '../types/errors'
 import { isSuccess, paramsSerializer, request } from './http-client'
 
@@ -9,6 +9,11 @@ global.fetch = mockFetch as unknown as typeof fetch
 describe('httpClient', () => {
     beforeAll(() => {
         server.close()
+    })
+
+    afterAll(() => {
+        // Leave the shared server listening, as the setup file closes it after every test file
+        server.listen(listenOptions)
     })
 
     beforeEach(() => {
