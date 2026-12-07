@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { useRealTransport } from '../testUtils/msw-setup'
 import { CommsRequestError } from '../types/errors'
+import { closeDefaultDispatcher } from './default-transport'
 import { fetchWithRetry } from './fetch-with-retry'
 
 // Exercise the real transport, sdk-core's default fetch (undici's own `fetch`
@@ -29,6 +30,8 @@ const ENCODERS = {
 
 let httpServer: Server
 let baseUri: string
+// How many connections the server has accepted, to tell a reused connection from a new one.
+let connections = 0
 
 beforeAll(async () => {
     httpServer = await new Promise<Server>((resolve) => {
@@ -61,6 +64,9 @@ beforeAll(async () => {
                 ...(encoding ? { 'content-encoding': encoding } : {}),
             })
             response.end(encoded)
+        })
+        s.on('connection', () => {
+            connections++
         })
         s.listen(0, '127.0.0.1', () => resolve(s))
     })
@@ -109,5 +115,19 @@ describe('the real transport', () => {
         await fetchWithRetry(`${baseUri}/threads`, { method: 'GET' })
 
         expect(globalFetch).not.toHaveBeenCalled()
+    })
+
+    it('closes idle connections on closeDefaultDispatcher, and the next request opens a new one', async () => {
+        await fetchWithRetry(`${baseUri}/threads`, { method: 'GET' })
+        const opened = connections
+
+        await fetchWithRetry(`${baseUri}/threads`, { method: 'GET' })
+        expect(connections).toBe(opened)
+
+        await closeDefaultDispatcher()
+        const response = await fetchWithRetry(`${baseUri}/threads`, { method: 'GET' })
+
+        expect(response.status).toBe(200)
+        expect(connections).toBe(opened + 1)
     })
 })
