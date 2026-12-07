@@ -139,8 +139,8 @@ describe('caseConversion', () => {
         it('should keep a non-ASCII key, such as an emoji in a reactions map', () => {
             const reactions = { 'Ⓜ️': [1], '👍': [2] }
 
-            expect(camelCaseKeys({ reactions })).toEqual({ reactions })
-            expect(snakeCaseKeys({ reactions })).toEqual({ reactions })
+            expect(camelCaseKeys({ reactions })).toEqual({ reactions: { 'Ⓜ️': [1], '👍': [2] } })
+            expect(snakeCaseKeys({ reactions })).toEqual({ reactions: { 'Ⓜ️': [1], '👍': [2] } })
         })
 
         it('should send a Date or Blob in a request as it is, rather than walking its keys', () => {
