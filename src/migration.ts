@@ -85,6 +85,7 @@ export async function fetchNewCommsUrl(
         throw new CommsRequestError('Migration response did not contain a new URL.', {
             httpStatusCode: response.status,
             responseData: response.data,
+            headers: new Headers(response.headers),
         })
     }
 

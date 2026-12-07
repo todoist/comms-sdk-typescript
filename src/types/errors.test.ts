@@ -45,6 +45,15 @@ describe('CommsRequestError', () => {
         expect(error.responseData).toEqual({ error_code: 1 })
     })
 
+    it('takes a null status in the deprecated form as no status', () => {
+        const error = new CommsRequestError('request failed', null as unknown as number, {
+            error_code: 1,
+        })
+
+        expect(error.httpStatusCode).toBeUndefined()
+        expect(error.responseData).toEqual({ error_code: 1 })
+    })
+
     it('still takes the status, body and cause as arguments', () => {
         const cause = new Error('upstream')
         const error = new CommsRequestError('Forbidden', 403, { error_code: 1 }, { cause })

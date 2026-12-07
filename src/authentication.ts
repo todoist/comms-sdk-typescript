@@ -268,6 +268,7 @@ export async function getAuthToken(
         throw new CommsRequestError('Authentication token exchange failed.', {
             httpStatusCode: response.status,
             responseData: response.data,
+            headers: new Headers(response.headers),
         })
     }
 
@@ -316,6 +317,7 @@ export async function refreshAuthToken(
         throw new CommsRequestError('Authentication token refresh failed.', {
             httpStatusCode: response.status,
             responseData: response.data,
+            headers: new Headers(response.headers),
         })
     }
 
@@ -378,6 +380,7 @@ export async function registerClient(
         throw new CommsRequestError('Dynamic client registration failed.', {
             httpStatusCode: response.status,
             responseData: response.data,
+            headers: new Headers(response.headers),
         })
     }
 
