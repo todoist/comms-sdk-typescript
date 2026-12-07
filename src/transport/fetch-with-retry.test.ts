@@ -5,8 +5,9 @@ import type { CustomFetchResponse } from '../types/http'
 import { fetchWithRetry } from './fetch-with-retry'
 
 // Send sdk-core's default fetch to the global `fetch`, which each test stubs
-// to answer its requests.
-afterAll(routeDefaultFetchToGlobal())
+// to answer its requests, from now until the file's tests are done.
+const restoreDefaultFetch = routeDefaultFetchToGlobal()
+afterAll(restoreDefaultFetch)
 
 let mockFetch: ReturnType<typeof vi.fn>
 

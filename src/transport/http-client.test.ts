@@ -7,8 +7,10 @@ import { isSuccess, request } from './http-client'
 const mockFetch = vi.fn()
 global.fetch = mockFetch as unknown as typeof fetch
 
-// Send sdk-core's default fetch to the global `fetch`, which this file stubs.
-afterAll(routeDefaultFetchToGlobal())
+// Send sdk-core's default fetch to the global `fetch`, which this file stubs,
+// from now until the file's tests are done.
+const restoreDefaultFetch = routeDefaultFetchToGlobal()
+afterAll(restoreDefaultFetch)
 
 describe('httpClient', () => {
     beforeEach(() => {
