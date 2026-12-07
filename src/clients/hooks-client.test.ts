@@ -1,7 +1,6 @@
-import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { CommsApi } from '../comms-api'
-import { server } from '../testUtils/msw-setup'
+import { apiMock } from '../testUtils/msw-setup'
 import {
     TEST_API_BASE_URL as BASE,
     TEST_API_TOKEN,
@@ -15,14 +14,12 @@ const TARGET_URL = 'https://example.com/comms-hook'
 
 describe('HooksClient', () => {
     it('subscribes to a REST hook event with optional filters', async () => {
-        let body: Record<string, unknown> | undefined
-
-        server.use(
-            http.post(`${BASE}/hooks/subscribe`, async ({ request }) => {
-                body = (await request.json()) as Record<string, unknown>
-                return HttpResponse.json({ status: 'ok', id: 123 }, { status: 201 })
-            }),
-        )
+        apiMock.mockApiResponse({
+            method: 'POST',
+            endpoint: 'hooks/subscribe',
+            status: 201,
+            data: { status: 'ok', id: 123 },
+        })
 
         const api = new CommsApi(TEST_API_TOKEN)
         const result = await api.hooks.subscribe({
@@ -35,7 +32,12 @@ describe('HooksClient', () => {
         })
 
         expect(result).toEqual({ status: 'ok', id: 123 })
-        expect(body).toEqual({
+        expect(apiMock.getLastRequest()).toMatchObject({
+            method: 'POST',
+            url: `${BASE}/hooks/subscribe`,
+            headers: { authorization: `Bearer ${TEST_API_TOKEN}` },
+        })
+        expect(apiMock.getLastRequest().body).toEqual({
             target_url: TARGET_URL,
             event: 'message_added',
             workspace_id: 456,
@@ -46,20 +48,17 @@ describe('HooksClient', () => {
     })
 
     it('unsubscribes hooks for a target URL', async () => {
-        let body: Record<string, unknown> | undefined
-
-        server.use(
-            http.post(`${BASE}/hooks/unsubscribe`, async ({ request }) => {
-                body = (await request.json()) as Record<string, unknown>
-                return HttpResponse.json({ status: 'ok' })
-            }),
-        )
+        apiMock.mockApiResponse({
+            method: 'POST',
+            endpoint: 'hooks/unsubscribe',
+            data: { status: 'ok' },
+        })
 
         const api = new CommsApi(TEST_API_TOKEN)
         const result = await api.hooks.unsubscribe({ targetUrl: TARGET_URL })
 
         expect(result).toEqual({ status: 'ok' })
-        expect(body).toEqual({ target_url: TARGET_URL })
+        expect(apiMock.getLastRequest().body).toEqual({ target_url: TARGET_URL })
     })
 
     it('validates hook target URLs and conversation filters', () => {
