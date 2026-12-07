@@ -1,6 +1,10 @@
 import type { Dispatcher } from 'undici'
 import type { CustomFetchResponse } from '../types/http'
 
+// Each test mocks the transport itself, so opt out of the suite-wide
+// transport seam installed in `testUtils/msw-setup.ts`.
+vi.unmock('./http-dispatcher')
+
 let mockFetch: ReturnType<typeof vi.fn>
 
 function createJsonResponse(body: unknown, status: number = 200): Response {
@@ -52,7 +56,6 @@ describe('fetchWithRetry transport selection', () => {
     })
 
     afterEach(() => {
-        vi.unmock('./http-dispatcher')
         vi.resetModules()
         vi.useRealTimers()
     })
@@ -260,7 +263,6 @@ describe('fetchWithRetry transport failures', () => {
     })
 
     afterEach(() => {
-        vi.unmock('./http-dispatcher')
         vi.resetModules()
     })
 
@@ -338,7 +340,6 @@ describe('fetchWithRetry backoff', () => {
     })
 
     afterEach(() => {
-        vi.unmock('./http-dispatcher')
         vi.resetModules()
         vi.useRealTimers()
     })
