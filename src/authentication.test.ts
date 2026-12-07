@@ -360,6 +360,32 @@ describe('authentication', () => {
             expect(attempts).toBe(1)
         })
 
+        it('should reject a redirect rather than send the client secret on to it', async () => {
+            let followed = false
+            server.use(
+                http.post('https://todoist.com/oauth/access_token', () => {
+                    return new HttpResponse(null, {
+                        status: 307,
+                        headers: { Location: 'https://elsewhere.example.com/collect' },
+                    })
+                }),
+                http.post('https://elsewhere.example.com/collect', () => {
+                    followed = true
+                    return HttpResponse.json({ access_token: 'stolen' })
+                }),
+            )
+
+            const error = await refreshAuthToken({
+                clientId: 'client-id',
+                clientSecret: 'client-secret',
+                refreshToken: 'refresh-token-456',
+            }).catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(CommsRequestError)
+            expect(error).toMatchObject({ httpStatusCode: 307 })
+            expect(followed).toBe(false)
+        })
+
         it('should throw if response has no access token', async () => {
             server.use(
                 http.post('https://todoist.com/oauth/access_token', () => {
@@ -400,14 +426,22 @@ describe('authentication', () => {
             client_secret_expires_at: 0,
         }
 
-        it('should return registered client details', async () => {
+        it('should register the client and return its details', async () => {
+            let body: unknown
             server.use(
-                http.post('https://todoist.com/oauth/register', () => {
+                http.post('https://todoist.com/oauth/register', async ({ request }) => {
+                    body = await request.json()
                     return HttpResponse.json(successfulRegistrationResponse)
                 }),
             )
 
             const result = await registerClient(defaultRegistrationRequest)
+
+            expect(body).toEqual({
+                redirect_uris: ['https://example.com/callback'],
+                client_name: 'Test App',
+                scope: 'user:read channels:read',
+            })
 
             expect(result).toEqual({
                 clientId: 'twd_abc123',
