@@ -37,7 +37,7 @@ function headersToObject(headers: Headers): Record<string, string> {
  * Sends a request, retrying it when it gets no response: a connection that
  * fails or drops, or an attempt that times out. sdk-core's `withRetry` decides
  * which (a write is retried only when it carries an `X-Request-Id`) and waits
- * longer before each attempt. Error statuses are returned, not retried.
+ * longer before each attempt. Error statuses aren't retried.
  *
  * Every failure rejects with a {@link CommsRequestError}: an error status with
  * its status, body and headers, and anything else with the failure as its
@@ -108,6 +108,9 @@ export async function fetchWithRetry<T>(
  * response whose body then failed to arrive.
  */
 function toCommsError(error: unknown, headers?: Headers): CommsRequestError {
+    // A customFetch can reject with a CommsRequestError of its own; keep its
+    // status, body and headers rather than burying them in a `cause`.
+    if (error instanceof CommsRequestError) return error
     const failure = error instanceof Error ? error : new Error(String(error))
     return new CommsRequestError(failure.message, { cause: failure, headers })
 }

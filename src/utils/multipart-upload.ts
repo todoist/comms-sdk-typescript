@@ -1,4 +1,4 @@
-import { mergeHeaders, resolveCustomHeaders } from '@todoist/sdk-core'
+import { mergeHeaders, resolveCustomHeaders, resolveRequestId } from '@todoist/sdk-core'
 import { v4 as uuid } from 'uuid'
 import { fetchWithRetry } from '../transport/fetch-with-retry'
 import type { CustomFetch, CustomHeaders } from '../types/http'
@@ -36,7 +36,10 @@ type UploadMultipartFileArgs = {
      * resends the entire file body, so large uploads aren't retried automatically.
      */
     maxRetries?: number
-    /** Optional request ID for tracing. */
+    /**
+     * The upload's `X-Request-Id`. One is generated when this is left out: a
+     * `POST` is only retried when it carries one.
+     */
     requestId?: string
     /** Optional headers sent with the request. Cannot override `Authorization`, `X-Request-Id` or `Content-Type`. */
     headers?: CustomHeaders
@@ -267,16 +270,23 @@ export async function uploadMultipartFile<T>(args: UploadMultipartFileArgs): Pro
         fields,
     })
 
+    const url = new URL(endpoint, baseUrl).toString()
+    // Generated like every other write's, so `maxRetries` can retry the upload.
+    const uploadRequestId = resolveRequestId({
+        method: 'POST',
+        url,
+        requestId,
+        policy: { methods: ['POST'] },
+    })
+
     // Custom headers come first so they can never replace the SDK's own.
     const headers = mergeHeaders(resolveCustomHeaders(customHeaders), {
         Authorization: `Bearer ${authToken}`,
         // The boundary is ours, so this has to be declared explicitly — `fetch`
         // only fills it in for a `FormData` body.
         'Content-Type': multipart.contentType,
-        ...(requestId ? { 'X-Request-Id': requestId } : {}),
+        ...(uploadRequestId ? { 'X-Request-Id': uploadRequestId } : {}),
     })
-
-    const url = new URL(endpoint, baseUrl).toString()
 
     const response = await fetchWithRetry<T>(
         url,
