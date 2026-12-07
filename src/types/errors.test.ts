@@ -33,6 +33,18 @@ describe('CommsRequestError', () => {
         expect(error.cause).toBe(cause)
     })
 
+    it('keeps its status and body writable, as they were before it extended ApiRequestError', () => {
+        const error = new CommsRequestError('Request failed with status 404', {
+            httpStatusCode: 404,
+        })
+
+        error.httpStatusCode = 410
+        error.responseData = { error_code: 1 }
+
+        expect(error.httpStatusCode).toBe(410)
+        expect(error.responseData).toEqual({ error_code: 1 })
+    })
+
     it('still takes the status, body and cause as arguments', () => {
         const cause = new Error('upstream')
         const error = new CommsRequestError('Forbidden', 403, { error_code: 1 }, { cause })
