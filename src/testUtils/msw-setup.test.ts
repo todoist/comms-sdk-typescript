@@ -34,7 +34,7 @@ describe('msw setup', () => {
         expect(result).toEqual({ status: 'ok' })
         expect(apiMock.getLastRequest()).toMatchObject({
             method: 'POST',
-            url: 'https://comms.todoist.com/api/v1.0/hooks/unsubscribe',
+            url: `${getCommsBaseUri()}hooks/unsubscribe`,
             headers: { authorization: `Bearer ${TEST_API_TOKEN}` },
             body: { target_url: 'https://example.com/comms-hook' },
         })
