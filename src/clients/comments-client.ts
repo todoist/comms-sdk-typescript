@@ -106,6 +106,8 @@ export class CommentsClient extends BaseClient {
      *   `recipients` and `groups`. `'channel'` notifies everyone in the channel;
      *   `'thread'` notifies everyone who has interacted with the thread.
      * @param args.attachments - Optional array of {@link Attachment} objects.
+     * @param args.draftVersion - Optional version of the poster's reply draft on
+     *   this thread. The post discards it if still at that version.
      * @returns The created comment object.
      *
      * @example

@@ -22,6 +22,7 @@ describe('CommsApi', () => {
         expect(api.reactions).toBeDefined()
         expect(api.search).toBeDefined()
         expect(api.attachments).toBeDefined()
+        expect(api.drafts).toBeDefined()
     })
 
     it('accepts a custom base URL', () => {

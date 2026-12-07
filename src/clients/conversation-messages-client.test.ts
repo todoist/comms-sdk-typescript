@@ -92,6 +92,24 @@ describe('ConversationMessagesClient — wire serialization', () => {
         })
         expect(body.id).toBeTypeOf('string')
     })
+
+    it('createMessage sends draftVersion so the post discards the draft', async () => {
+        let body: Record<string, unknown> | undefined
+        server.use(
+            http.post(`${BASE}/conversation_messages/add`, async ({ request }) => {
+                body = (await request.json()) as Record<string, unknown>
+                return HttpResponse.json(MESSAGE_RESPONSE)
+            }),
+        )
+
+        await new CommsApi(TEST_API_TOKEN).conversationMessages.createMessage({
+            conversationId: TEST_CONVERSATION_ID,
+            content: 'hi',
+            draftVersion: 3,
+        })
+
+        expect(body?.draft_version).toBe(3)
+    })
 })
 
 describe('ConversationMessagesClient — deleteMessage', () => {

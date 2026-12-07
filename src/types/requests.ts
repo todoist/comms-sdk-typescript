@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { type Attachment, RequestAttachmentSchema } from './entities'
-import { CHANNEL_ICON_NAMES, NOTIFY_AUDIENCES } from './enums'
+import { CHANNEL_ICON_NAMES, GROUP_ID_MARKERS, NOTIFY_AUDIENCES } from './enums'
 
 /**
  * Create-side requests require an `id` on the wire. The SDK clients accept
@@ -57,6 +57,11 @@ export const CreateThreadArgsSchema = z.object({
     groups: z.array(z.string()).nullable().optional(),
     notifyAudience: z.enum(NOTIFY_AUDIENCES).nullable().optional(),
     attachments: z.array(RequestAttachmentSchema).nullable().optional(),
+    /**
+     * The `version` of the poster's draft for this target. The post discards
+     * that draft in the same transaction, if it is still at this version.
+     */
+    draftVersion: z.number().int().positive().optional(),
 })
 
 export type CreateThreadArgs = z.infer<typeof CreateThreadArgsSchema>
@@ -82,6 +87,11 @@ export const CreateCommentArgsSchema = z.object({
     directMentions: z.array(z.number()).nullable().optional(),
     directGroupMentions: z.array(z.string()).nullable().optional(),
     notifyAudience: z.enum(NOTIFY_AUDIENCES).nullable().optional(),
+    /**
+     * The `version` of the poster's draft for this target. The post discards
+     * that draft in the same transaction, if it is still at this version.
+     */
+    draftVersion: z.number().int().positive().optional(),
 })
 
 export type CreateCommentArgs = z.infer<typeof CreateCommentArgsSchema>
@@ -256,6 +266,12 @@ export type CreateConversationMessageArgs = {
     directMentions?: number[]
     directGroupMentions?: string[]
     notify?: boolean
+    /**
+     * The `version` of the poster's draft for this conversation. The post
+     * discards that draft in the same transaction, if it is still at this
+     * version.
+     */
+    draftVersion?: number
 }
 
 export type UpdateConversationMessageArgs = {
@@ -581,3 +597,68 @@ export type UploadAttachmentArgs = UploadAttachmentCommonArgs &
               fileName: string
           }
     )
+
+// Drafts
+
+/**
+ * Which draft: its `kind` and target. `threadId` is the future thread's id
+ * for a `thread` draft and the thread replied to for a `comment` draft.
+ */
+export const DraftTargetSchema = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('thread'), threadId: z.string() }),
+    z.object({ kind: z.literal('comment'), threadId: z.string() }),
+    z.object({ kind: z.literal('message'), conversationId: z.string() }),
+])
+
+export type DraftTarget = z.infer<typeof DraftTargetSchema>
+
+/** Every draft in the workspace, or with a target, at most that one. */
+export type GetDraftsArgs = { workspaceId: number } & (DraftTarget | { kind?: never })
+
+/**
+ * The fields a draft stores. Leave a field out to keep what is stored: the
+ * same draft can be edited in the Comms apps, and sending a default such as
+ * `[]` would erase what they saved there.
+ */
+const draftFieldsShape = {
+    workspaceId: z.number(),
+    /**
+     * The `version` the caller last read, or `0` to create. The write fails
+     * with a 409 ({@link import('./errors').isDraftConflict}) when the stored
+     * draft is at another version, or when a create finds a live draft.
+     */
+    baseVersion: z.number().int().nonnegative(),
+    /** A new thread's title. `null` clears it. */
+    title: z.string().nullable().optional(),
+    content: z.string().optional(),
+    /** User IDs to notify, or one of `GROUP_ID_MARKERS` for a broadcast. */
+    recipients: z.union([z.array(z.number()), z.enum(GROUP_ID_MARKERS)]).optional(),
+    groups: z.array(z.string()).optional(),
+    directMentions: z.array(z.number()).optional(),
+    directGroupMentions: z.array(z.string()).optional(),
+    attachments: z.array(RequestAttachmentSchema).optional(),
+    taskLinks: z.array(z.string()).optional(),
+    isClosingThread: z.boolean().optional(),
+    madeToConclude: z.boolean().optional(),
+}
+
+export const UpdateDraftArgsSchema = z.discriminatedUnion('kind', [
+    z.object({
+        ...draftFieldsShape,
+        kind: z.literal('thread'),
+        /** The id the thread gets when posted. Mint one with `generateId()`. */
+        threadId: z.string(),
+        /** The channel to post in. Required on create, and can't be cleared. */
+        channelId: z.string().optional(),
+    }),
+    z.object({ ...draftFieldsShape, kind: z.literal('comment'), threadId: z.string() }),
+    z.object({ ...draftFieldsShape, kind: z.literal('message'), conversationId: z.string() }),
+])
+
+export type UpdateDraftArgs = z.infer<typeof UpdateDraftArgsSchema>
+
+export type RemoveDraftArgs = {
+    workspaceId: number
+    /** The `version` the caller last read. A newer stored draft fails with a 409. */
+    baseVersion: number
+} & DraftTarget

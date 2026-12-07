@@ -7,6 +7,7 @@ import {
     TEST_API_BASE_URL as BASE,
     TEST_API_TOKEN,
     TEST_CHANNEL_ID,
+    TEST_THREAD_ID,
     TEST_COMMENT_ID,
 } from '../testUtils/test-defaults'
 import { EVERYONE, EVERYONE_IN_THREAD } from '../types/enums'
@@ -148,6 +149,20 @@ describe('ThreadsClient — wire serialization', () => {
                 url: 'https://files.comms.todoist.com/abc/spec.pdf',
             },
         ])
+    })
+
+    it('createThread sends draftVersion so the post discards the draft', async () => {
+        const sent = captureRequest(`${BASE}/threads/add`, THREAD_RESPONSE)
+
+        await new CommsApi(TEST_API_TOKEN).threads.createThread({
+            id: TEST_THREAD_ID,
+            channelId: TEST_CHANNEL_ID,
+            title: 'Plan',
+            content: 'Draft body',
+            draftVersion: 4,
+        })
+
+        expect(sent.body).toMatchObject({ id: TEST_THREAD_ID, draft_version: 4 })
     })
 
     it('createThread translates notifyAudience: channel into the EVERYONE marker', async () => {

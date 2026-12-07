@@ -18,6 +18,33 @@ import { CreateCommentArgsSchema } from '../types/requests'
 // that catches a casing regression locally.
 
 describe('CommentsClient — wire serialization', () => {
+    it('createComment sends draftVersion so the post discards the reply draft', async () => {
+        let body: Record<string, unknown> | undefined
+        server.use(
+            http.post(`${BASE}/comments/add`, async ({ request }) => {
+                body = (await request.json()) as Record<string, unknown>
+                return HttpResponse.json({
+                    id: TEST_COMMENT_ID,
+                    thread_id: TEST_THREAD_ID,
+                    channel_id: TEST_CHANNEL_ID,
+                    creator: 1,
+                    content: 'hello',
+                    posted_ts: 1731490000,
+                    workspace_id: 1,
+                    system_message: null,
+                })
+            }),
+        )
+
+        await new CommsApi(TEST_API_TOKEN).comments.createComment({
+            threadId: TEST_THREAD_ID,
+            content: 'hello',
+            draftVersion: 7,
+        })
+
+        expect(body?.draft_version).toBe(7)
+    })
+
     it.each([
         { clientRequestId: 'abc', expected: { client_request_id: 'abc' } },
         { clientRequestId: undefined, expected: {} },
