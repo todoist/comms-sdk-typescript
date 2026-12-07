@@ -41,10 +41,16 @@ export class CommsRequestError extends ApiRequestError {
         responseData?: unknown,
         options?: ErrorOptions,
     ) {
+        // `null` is an object too, and a JavaScript caller of the deprecated
+        // form may pass it for a missing status.
         const init =
-            typeof initOrStatus === 'object'
+            typeof initOrStatus === 'object' && initOrStatus !== null
                 ? initOrStatus
-                : { httpStatusCode: initOrStatus, responseData, cause: options?.cause }
+                : {
+                      httpStatusCode: initOrStatus ?? undefined,
+                      responseData,
+                      cause: options?.cause,
+                  }
         super(message, init)
         this.name = 'CommsRequestError'
     }
