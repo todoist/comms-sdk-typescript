@@ -12,7 +12,7 @@ Assert what reaches the API and what the caller gets: the path, query and body t
 
 | Flag                                                                                                         | Fine                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `toHaveBeenCalled()` as the only evidence the behaviour happened: nothing checks the arguments or the result | `.not.toHaveBeenCalled()`: proves a call did **not** happen (a `customFetch` means the default transport is never consulted, `src/transport/http-client.test.ts:519`) |
+| `toHaveBeenCalled()` as the only evidence the behaviour happened: nothing checks the arguments or the result | `.not.toHaveBeenCalled()`: proves a call did **not** happen (a `customFetch` means the default transport is never consulted, `src/transport/http-client.test.ts:553`) |
 | `toBeDefined()` as the last word on a value                                                                  | The same as a guard right before reading the value's fields, or when being there is the behaviour (each client on `CommsApi`, `src/comms-api.test.ts:12`)             |
 | A test whose only assertion is that no error was thrown, when the behaviour is a result                      | `toBeInstanceOf` when accepting the options **is** the behaviour (`src/custom-fetch-simple.test.ts:20`)                                                               |
 | `toMatchObject` that replaced a `toEqual`, so extra or wrong fields now pass                                 | `toMatchObject` on a request body when the test is about those fields (`src/clients/channels-client.test.ts:59`)                                                      |
@@ -25,7 +25,7 @@ Write the expected value out as literals (a lookup table or `it.each` rows are f
 
 ## 4. Mock only real boundaries
 
-The real boundary here is the Comms API: MSW handlers (`server.use`), or a `customFetch` stub. Other boundaries: the global `fetch` and undici in the transport tests, a local `node:http` server for the real transport, the clock (`vi.useFakeTimers`, `src/transport/http-client.test.ts:532`), environment variables such as the proxy settings.
+The real boundary here is the Comms API: MSW handlers (`server.use`), or a `customFetch` stub. Other boundaries: the global `fetch` and undici in the transport tests, a local `node:http` server for the real transport, the clock (`vi.useFakeTimers`, `src/transport/http-client.test.ts:566`), environment variables such as the proxy settings.
 
 | Flag                                                                            | Fine                                                                                                                                                                   |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
