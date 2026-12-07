@@ -1,3 +1,4 @@
+import { buildHeaders, mergeHeaders, resolveCustomHeaders, serializeQuery } from '@todoist/sdk-core'
 import type {
     CustomFetch,
     CustomHeaders,
@@ -6,32 +7,15 @@ import type {
     RequestConfig,
 } from '../types/http'
 import { snakeCaseKeys } from '../utils/case-conversion'
-import { mergeHeaders, resolveCustomHeaders } from '../utils/headers'
 import { fetchWithRetry } from './fetch-with-retry'
 
+/** Comms reads an array in a query string or form body as one comma-separated value. */
 export function paramsSerializer(params: Record<string, unknown>): string {
-    const qs = new URLSearchParams()
-
-    Object.keys(params).forEach((key) => {
-        const value = params[key]
-        if (value != null) {
-            if (Array.isArray(value)) {
-                qs.append(key, value.join(','))
-            } else {
-                qs.append(key, String(value))
-            }
-        }
-    })
-
-    return qs.toString()
+    return serializeQuery(params, { arrayFormat: 'comma' })
 }
 
 const JSON_CONTENT_TYPE = 'application/json'
 const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded'
-
-function getAuthHeader(apiToken: string): string {
-    return `Bearer ${apiToken}`
-}
 
 function getRequestConfiguration(
     baseURL: string,
@@ -40,18 +24,18 @@ function getRequestConfiguration(
     customHeaders?: CustomHeaders,
     formEncoded?: boolean,
 ): RequestConfig {
-    const authHeader = apiToken ? { Authorization: getAuthHeader(apiToken) } : undefined
-    const requestIdHeader = requestId ? { 'X-Request-Id': requestId } : undefined
-    const formHeader = formEncoded ? { 'Content-Type': FORM_CONTENT_TYPE } : undefined
-    // Custom headers sit below the form content type, auth and request id so
-    // they can never clobber them.
-    const headers = mergeHeaders(
-        { 'Content-Type': JSON_CONTENT_TYPE },
-        resolveCustomHeaders(customHeaders),
-        formHeader,
-        authHeader,
-        requestIdHeader,
-    )
+    // A form body's content type sits above the custom headers so they can
+    // never clobber it; the token and request id sit above both.
+    const headers = buildHeaders({
+        defaults: { 'Content-Type': JSON_CONTENT_TYPE },
+        custom: formEncoded
+            ? mergeHeaders(resolveCustomHeaders(customHeaders), {
+                  'Content-Type': FORM_CONTENT_TYPE,
+              })
+            : customHeaders,
+        authToken: apiToken || undefined,
+        requestId: requestId || undefined,
+    })
 
     return { baseURL, headers, timeout: 30000 }
 }

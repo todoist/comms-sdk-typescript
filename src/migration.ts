@@ -82,11 +82,10 @@ export async function fetchNewCommsUrl(
 
     const newUrl = response.data?.newUrl
     if (!newUrl) {
-        throw new CommsRequestError(
-            'Migration response did not contain a new URL.',
-            response.status,
-            response.data,
-        )
+        throw new CommsRequestError('Migration response did not contain a new URL.', {
+            httpStatusCode: response.status,
+            responseData: response.data,
+        })
     }
 
     return newUrl

@@ -1,7 +1,7 @@
+import { mergeHeaders, resolveCustomHeaders } from '@todoist/sdk-core'
 import { v4 as uuid } from 'uuid'
 import { fetchWithRetry } from '../transport/fetch-with-retry'
 import type { CustomFetch, CustomHeaders } from '../types/http'
-import { mergeHeaders, resolveCustomHeaders } from './headers'
 
 /**
  * File content accepted by the upload helpers.
