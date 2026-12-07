@@ -1,4 +1,4 @@
-import { NetworkError } from '@todoist/sdk-core'
+import { ApiRequestError, NetworkError } from '@todoist/sdk-core'
 import { vi } from 'vitest'
 import { listenOptions, server } from '../testUtils/msw-setup'
 import { CommsRequestError } from '../types/errors'
@@ -301,6 +301,7 @@ describe('httpClient', () => {
                 requestId: 'req-429',
                 retryAfterMs: 3000,
             })
+            expect((error as CommsRequestError).cause).toBeInstanceOf(ApiRequestError)
         })
 
         it('should retry a write that got no response, sending the same request id', async () => {
@@ -384,8 +385,39 @@ describe('httpClient', () => {
 
             expect(mockFetch).toHaveBeenCalledTimes(1)
             expect(error).toBeInstanceOf(CommsRequestError)
-            expect(error).toMatchObject({ requestId: 'req-200' })
-            expect((error as CommsRequestError).cause).toBeInstanceOf(NetworkError)
+            const cause = (error as CommsRequestError).cause
+            expect(cause).toBeInstanceOf(NetworkError)
+            // Rebuilt to add the response's headers, keeping sdk-core's message.
+            expect(error).toMatchObject({
+                message: (cause as NetworkError).message,
+                requestId: 'req-200',
+            })
+            expect((cause as NetworkError).message).toMatch(/^terminated/)
+        })
+
+        it('should reject with the status, and no body, when an error response cannot be read', async () => {
+            mockFetch.mockResolvedValueOnce({
+                ok: false,
+                status: 500,
+                headers: new Headers({ 'X-Request-Id': 'req-500' }),
+                text: () => Promise.reject(new Error('body stream failed')),
+            })
+
+            const error = await request({
+                httpMethod: 'GET',
+                baseUri: 'https://api.test.com',
+                relativePath: '/users',
+                apiToken: 'token',
+            }).catch((caught: unknown) => caught)
+
+            expect(mockFetch).toHaveBeenCalledTimes(1)
+            expect(error).toBeInstanceOf(CommsRequestError)
+            expect(error).toMatchObject({
+                message: 'Request failed with status 500',
+                httpStatusCode: 500,
+                responseData: undefined,
+                requestId: 'req-500',
+            })
         })
 
         it('should retry on network errors', async () => {
