@@ -16,7 +16,7 @@ Write a test that fails on the exact symptom, at the lowest layer that shows it:
 - a helper in `src/utils/` → its `*.test.ts` next to it;
 - a client method's request or its parsed result → `src/clients/<area>-client.test.ts`, calling it through `new CommsApi(TEST_API_TOKEN)` and answering with `server.use(...)`;
 - a schema that rejects or mangles a payload → a test that parses that payload (`src/types/entities.test.ts`);
-- retries, timeouts or the dispatcher → `src/transport/*.test.ts`, with the real undici.
+- retries, timeouts or the transport → `src/transport/*.test.ts`; `src/transport/real-transport.test.ts` for what undici itself does.
 
 Follow `write-tests` for helpers and the quality bar. Run the test and see it fail **for the reason in step 1**, not a typo or a missing handler. Done when the failure message describes the bug.
 

@@ -1,20 +1,20 @@
+import { routeDefaultFetchToGlobal } from '@todoist/sdk-core/testing'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll } from 'vitest'
 
-// In production the transport uses undici's own `fetch` (paired with the
-// dispatcher) so the request client and dispatcher stay on one undici version.
-// MSW intercepts the *global* `fetch`, not that separate undici instance, so
-// force the transport onto the global `fetch` for every test in the suite;
-// MSW then intercepts requests as usual. The real undici transport is covered
-// directly by `http-dispatcher.test.ts` and `fetch-with-retry.test.ts`, which
-// opt out of this seam.
-vi.mock('../transport/http-dispatcher', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../transport/http-dispatcher')>()
-    return {
-        ...actual,
-        getDefaultTransport: vi.fn(async () => undefined),
-    }
-})
+// In production, requests without a `customFetch` go through sdk-core's
+// default fetch, which on Node is undici's own `fetch`. MSW intercepts the
+// *global* `fetch`, not that separate undici instance, so route the suite's
+// requests to the global `fetch` and MSW then intercepts them as usual.
+//
+// This file is a global `setupFiles` entry, so it runs before every test file.
+
+/**
+ * Undoes the routing for the rest of the test file, for a file that drives the
+ * real transport against a local server, such as
+ * `src/transport/real-transport.test.ts`.
+ */
+export const useRealTransport = routeDefaultFetchToGlobal()
 
 // Create MSW server instance
 export const server = setupServer()

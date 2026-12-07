@@ -23,9 +23,6 @@
         }
     },
     "sideEffects": false,
-    "browser": {
-        "undici": false
-    },
     "scripts": {
         "clean": "rimraf dist",
         "test": "vitest run",
@@ -53,7 +50,6 @@
     "dependencies": {
         "@doist/sdk-kmp": "0.6.0",
         "@todoist/sdk-core": "^0.1.1",
-        "undici": "8.12.3",
         "uuid": "11.1.1",
         "zod": "4.6.6"
     },

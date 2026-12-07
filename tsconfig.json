@@ -3,7 +3,7 @@
         "target": "es2020",
         "module": "esnext",
         "lib": ["dom", "esnext"],
-        "types": ["vitest/globals"],
+        "types": ["vitest/globals", "node"],
         "allowJs": true,
         "skipLibCheck": true,
         "declaration": true,
