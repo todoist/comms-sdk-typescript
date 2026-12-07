@@ -12,7 +12,7 @@ import { ThreadsClient } from './clients/threads-client'
 import { UsersClient } from './clients/users-client'
 import { WorkspaceUsersClient } from './clients/workspace-users-client'
 import { WorkspacesClient } from './clients/workspaces-client'
-import { closeDefaultDispatcher } from './transport/http-dispatcher'
+import { closeDefaultDispatcher } from './transport/default-transport'
 import type { ApiVersion } from './types/api-version'
 import type { CustomFetch, CustomHeaders } from './types/http'
 
@@ -94,8 +94,9 @@ export class CommsApi {
      * Drains the SDK's process-global connection pool. CLIs and scripts
      * should `await api.close()` before exit so Node's event loop empties
      * immediately instead of waiting ~4s on keep-alive. Affects every
-     * `CommsApi` and OAuth helper in the same process — it's a
-     * process-shutdown gesture, not an instance teardown. Browser-safe.
+     * `CommsApi` and OAuth helper in the same process, and any other SDK on
+     * `@todoist/sdk-core`: it's a process-shutdown gesture, not an instance
+     * teardown. Browser-safe.
      */
     async close(): Promise<void> {
         await closeDefaultDispatcher()
