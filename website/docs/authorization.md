@@ -298,6 +298,7 @@ import type {
     AuthTokenRequestArgs,
     AuthTokenResponse,
     RevokeAuthTokenRequestArgs,
+    CustomFetch,
 } from '@todoist/comms-sdk'
 ```
 
