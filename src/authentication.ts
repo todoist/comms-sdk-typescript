@@ -30,6 +30,11 @@ const DEFAULT_AUTH_BASE_URL = 'https://todoist.com'
  * sdk-core's OAuth client for Todoist's authorization server. Parameters go
  * as JSON, which Todoist's endpoints read as well as a form. Errors reject as
  * a {@link CommsRequestError}.
+ *
+ * These requests don't go through the API client's `request()`, which retries
+ * and follows redirects. An authorization code works once and a refresh token
+ * may be rotated on first use, so a retry could fail where the first attempt
+ * succeeded, and a redirect would carry the client secret wherever it led.
  */
 function getOAuthClient(options?: AuthOptions): OAuthClient {
     return createOAuthClient({
