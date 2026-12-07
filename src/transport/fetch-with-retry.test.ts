@@ -237,6 +237,24 @@ describe('fetchWithRetry transport failures', () => {
         expect(error).toMatchObject({ message: 'Invalid URL', cause: invalid })
     })
 
+    it('passes on a CommsRequestError a customFetch rejects with, as it is', async () => {
+        const fromCaller = new CommsRequestError('Request failed with status 404', {
+            httpStatusCode: 404,
+            responseData: { error_code: 404 },
+        })
+        const customFetch = vi.fn().mockRejectedValue(fromCaller)
+
+        const error = await fetchWithRetry(
+            'https://api.test.com/users',
+            { method: 'GET' },
+            3,
+            customFetch,
+        ).catch((caught: unknown) => caught)
+
+        expect(customFetch).toHaveBeenCalledTimes(1)
+        expect(error).toBe(fromCaller)
+    })
+
     it('sends a write without a request id once, since it may already have been applied', async () => {
         mockFetch.mockRejectedValue(new TypeError('fetch failed'))
 

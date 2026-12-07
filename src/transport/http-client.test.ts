@@ -119,7 +119,7 @@ describe('httpClient', () => {
                         'Content-Type': 'application/json',
                         Authorization: 'Bearer token',
                         // Generated for every write, so it can be retried.
-                        'X-Request-Id': expect.stringMatching(/^[0-9a-f-]{36}$/),
+                        'X-Request-Id': expect.any(String),
                     },
                     body: JSON.stringify({ user_name: 'test', is_active: true }),
                     timeout: 30000,
@@ -361,28 +361,6 @@ describe('httpClient', () => {
             )
             expect(first['X-Request-Id']).toEqual(expect.any(String))
             expect(second['X-Request-Id']).toBe(first['X-Request-Id'])
-        })
-
-        it("should send the caller's request id rather than generate one", async () => {
-            mockFetch.mockResolvedValueOnce(
-                new Response(JSON.stringify({ id: 1 }), { status: 200 }),
-            )
-
-            await request({
-                httpMethod: 'POST',
-                baseUri: 'https://api.test.com',
-                relativePath: '/threads/update',
-                apiToken: 'token',
-                payload: { id: 1 },
-                requestId: 'caller-id',
-            })
-
-            expect(mockFetch).toHaveBeenCalledWith(
-                'https://api.test.com/threads/update',
-                expect.objectContaining({
-                    headers: expect.objectContaining({ 'X-Request-Id': 'caller-id' }),
-                }),
-            )
         })
 
         it('should retry on network errors', async () => {

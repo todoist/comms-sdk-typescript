@@ -1,6 +1,6 @@
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { useRealTransport } from '../testUtils/msw-setup'
 import { uploadMultipartFile } from './multipart-upload'
 
@@ -163,6 +163,37 @@ describe('uploadMultipartFile over the real transport', () => {
         await upload({ contentType: 'text/plain; charset=utf-8' })
 
         expect(received?.body).toContain('Content-Type: text/plain; charset=utf-8')
+    })
+
+    test('sends a generated request id, so maxRetries can retry a dropped upload', async () => {
+        const socketError = Object.assign(new Error('socket error'), { code: 'UND_ERR_SOCKET' })
+        const customFetch = vi
+            .fn()
+            .mockRejectedValueOnce(socketError)
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                statusText: 'OK',
+                headers: { 'content-type': 'application/json' },
+                text: () => Promise.resolve('{"id":"attachment-1"}'),
+                json: () => Promise.resolve({ id: 'attachment-1' }),
+            })
+
+        const result = await upload({ maxRetries: 1, customFetch })
+
+        expect(result).toEqual({ id: 'attachment-1' })
+        expect(customFetch).toHaveBeenCalledTimes(2)
+        const [first, second] = customFetch.mock.calls.map(
+            ([, init]) => (init as RequestInit).headers as Record<string, string>,
+        )
+        expect(first['X-Request-Id']).toEqual(expect.any(String))
+        expect(second['X-Request-Id']).toBe(first['X-Request-Id'])
+    })
+
+    test("sends the caller's request id rather than generate one", async () => {
+        await upload({ requestId: 'caller-id' })
+
+        expect(received?.headers['x-request-id']).toBe('caller-id')
     })
 
     test('requires a file name for raw bytes', async () => {
