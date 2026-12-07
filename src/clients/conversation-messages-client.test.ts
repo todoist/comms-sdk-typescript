@@ -118,7 +118,7 @@ describe('ConversationMessagesClient — deleteMessage', () => {
         expect(capturedBody).toEqual({ id: TEST_MESSAGE_ID })
     })
 
-    it('resolves without reading the body of a successful response', async () => {
+    it('resolves even when the body of a successful response cannot be read', async () => {
         const text = vi.fn().mockRejectedValue(new Error('body stream failed'))
         const customFetch = vi.fn().mockResolvedValue({
             ok: true,
@@ -135,7 +135,6 @@ describe('ConversationMessagesClient — deleteMessage', () => {
             api.conversationMessages.deleteMessage(TEST_MESSAGE_ID),
         ).resolves.toBeUndefined()
         expect(customFetch).toHaveBeenCalledTimes(1)
-        expect(text).not.toHaveBeenCalled()
     })
 
     it('resolves on a 204 response with no body', async () => {

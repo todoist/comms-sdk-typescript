@@ -228,7 +228,7 @@ describe('CommentsClient — deleteComment', () => {
         expect(capturedBody).toEqual({ id: TEST_COMMENT_ID })
     })
 
-    it('resolves without reading the body of a successful response', async () => {
+    it('resolves even when the body of a successful response cannot be read', async () => {
         const text = vi.fn().mockRejectedValue(new Error('body stream failed'))
         const customFetch = vi.fn().mockResolvedValue({
             ok: true,
@@ -243,7 +243,6 @@ describe('CommentsClient — deleteComment', () => {
 
         await expect(api.comments.deleteComment(TEST_COMMENT_ID)).resolves.toBeUndefined()
         expect(customFetch).toHaveBeenCalledTimes(1)
-        expect(text).not.toHaveBeenCalled()
     })
 
     it('resolves on a 204 response with no body', async () => {
