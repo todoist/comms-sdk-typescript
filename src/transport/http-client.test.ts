@@ -11,6 +11,11 @@ describe('httpClient', () => {
         server.close()
     })
 
+    afterAll(() => {
+        // Leave the shared server listening, as the setup file closes it after every test file
+        server.listen({ onUnhandledFrame: 'warn' })
+    })
+
     beforeEach(() => {
         mockFetch.mockClear()
     })

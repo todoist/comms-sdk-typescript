@@ -23,7 +23,7 @@ export const server = setupServer()
 beforeAll(() => {
     // Only warn on unhandled requests instead of error, since transport/http-client.test.ts
     // uses direct fetch mocking which bypasses MSW
-    server.listen({ onUnhandledRequest: 'warn' })
+    server.listen({ onUnhandledFrame: 'warn' })
 })
 
 // Reset handlers after each test
