@@ -50,11 +50,11 @@ export async function fetchWithRetry<T>(
             }
 
             if (!response.ok) {
-                throw new CommsRequestError(
-                    `Request failed with status ${response.status}`,
-                    response.status,
+                throw new CommsRequestError(`Request failed with status ${response.status}`, {
+                    httpStatusCode: response.status,
                     responseData,
-                )
+                    headers: new Headers(response.headers),
+                })
             }
 
             const camelCased = camelCaseKeys(responseData)
@@ -93,14 +93,9 @@ export async function fetchWithRetry<T>(
         throw lastError
     }
 
-    throw new CommsRequestError(
-        describeTransportFailure(lastError, attempt + 1),
-        undefined,
-        undefined,
-        {
-            cause: lastError,
-        },
-    )
+    throw new CommsRequestError(describeTransportFailure(lastError, attempt + 1), {
+        cause: lastError,
+    })
 }
 
 /** Causes reported before the rest of the chain is dropped. */

@@ -281,6 +281,31 @@ describe('httpClient', () => {
             ).rejects.toThrow(CommsRequestError)
         })
 
+        it('should put the response status, body and headers on the error', async () => {
+            mockFetch.mockResolvedValueOnce(
+                new Response(JSON.stringify({ error_code: 104, error_string: 'Too many' }), {
+                    status: 429,
+                    headers: { 'X-Request-Id': 'req-429', 'Retry-After': '3' },
+                }),
+            )
+
+            const error = await request({
+                httpMethod: 'GET',
+                baseUri: 'https://api.test.com',
+                relativePath: '/users',
+                apiToken: 'token',
+            }).catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(CommsRequestError)
+            expect(error).toMatchObject({
+                message: 'Request failed with status 429',
+                httpStatusCode: 429,
+                responseData: { error_code: 104, error_string: 'Too many' },
+                requestId: 'req-429',
+                retryAfterMs: 3000,
+            })
+        })
+
         it('should retry on network errors', async () => {
             const mockResponse = {
                 ok: true,
