@@ -22,6 +22,11 @@ export type CommsRequestErrorInit = {
  * `cause`.
  */
 export class CommsRequestError extends ApiRequestError {
+    // Writable, as they were before this class extended `ApiRequestError`,
+    // whose own are `readonly`.
+    declare public httpStatusCode?: number
+    declare public responseData?: unknown
+
     public constructor(message: string, init?: CommsRequestErrorInit)
     /** @deprecated Pass the status, body and cause in a {@link CommsRequestErrorInit}. */
     public constructor(

@@ -160,6 +160,38 @@ describe('httpClient', () => {
             )
         })
 
+        it('should send a form body with its content type, whatever the custom headers say', async () => {
+            mockFetch.mockResolvedValueOnce(
+                new Response(JSON.stringify({ id: 1 }), { status: 200 }),
+            )
+
+            await request({
+                httpMethod: 'POST',
+                baseUri: 'https://api.test.com',
+                relativePath: '/register',
+                apiToken: 'token',
+                payload: {
+                    redirectUris: ['https://a.test/cb', 'https://b.test/cb'],
+                    clientName: 'CLI',
+                },
+                headers: { 'content-type': 'application/json', 'Doist-Platform': 'cli' },
+                formEncoded: true,
+            })
+
+            expect(mockFetch).toHaveBeenCalledWith(
+                'https://api.test.com/register',
+                expect.objectContaining({
+                    method: 'POST',
+                    headers: {
+                        'Doist-Platform': 'cli',
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        Authorization: 'Bearer token',
+                    },
+                    body: 'redirect_uris=https%3A%2F%2Fa.test%2Fcb%2Chttps%3A%2F%2Fb.test%2Fcb&client_name=CLI',
+                }),
+            )
+        })
+
         it('should drop custom headers that match auth or request id in any case', async () => {
             const mockResponse = {
                 ok: true,
