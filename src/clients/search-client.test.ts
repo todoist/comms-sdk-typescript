@@ -193,6 +193,44 @@ describe('SearchClient — request parameters', () => {
             expect(captured.params.has('to_user_id')).toBe(false)
             expect(captured.params.has('mention_self')).toBe(false)
         })
+
+        it('looks up the session user once per client', async () => {
+            let lookups = 0
+            server.use(
+                http.get(`${BASE}/users/get_session_user`, () => {
+                    lookups += 1
+                    return HttpResponse.json({ ...mockUser, id: 42 })
+                }),
+            )
+            const captured = captureSearchParams()
+
+            const api = new CommsApi(TEST_API_TOKEN)
+            await api.search.search({ workspaceId: 1, mentionSelf: true })
+            await api.search.search({ workspaceId: 1, mentionSelf: true, cursor: 'next-page' })
+
+            expect(lookups).toBe(1)
+            expect(captured.params.get('to_user_id')).toBe('42')
+        })
+
+        it('looks up the session user again after a failed lookup', async () => {
+            let lookups = 0
+            server.use(
+                http.get(`${BASE}/users/get_session_user`, () => {
+                    lookups += 1
+                    return lookups === 1
+                        ? HttpResponse.json({ error_string: 'Unauthorized' }, { status: 401 })
+                        : HttpResponse.json({ ...mockUser, id: 42 })
+                }),
+            )
+            const captured = captureSearchParams()
+
+            const api = new CommsApi(TEST_API_TOKEN)
+            await expect(api.search.search({ workspaceId: 1, mentionSelf: true })).rejects.toThrow()
+            await api.search.search({ workspaceId: 1, mentionSelf: true })
+
+            expect(lookups).toBe(2)
+            expect(captured.params.get('to_user_id')).toBe('42')
+        })
     })
 
     it('sends dateFrom as after_ts at the start of the UTC day', async () => {

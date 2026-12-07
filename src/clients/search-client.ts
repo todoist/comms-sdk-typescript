@@ -15,10 +15,22 @@ import { UsersClient } from './users-client'
  */
 export class SearchClient extends BaseClient {
     private readonly users: UsersClient
+    private sessionUserId?: Promise<number>
 
     constructor(config: ClientConfig) {
         super(config)
         this.users = new UsersClient(config)
+    }
+
+    private getSessionUserId(): Promise<number> {
+        this.sessionUserId ??= this.users.getSessionUser().then(
+            (user) => user.id,
+            (error: unknown) => {
+                this.sessionUserId = undefined
+                throw error
+            },
+        )
+        return this.sessionUserId
     }
 
     /**
@@ -30,7 +42,7 @@ export class SearchClient extends BaseClient {
      * @param args.type - Optional result type. `conversations` matches group chat titles, and its results have no `messageId`. When omitted, results are threads, comments, and messages.
      * @param args.channelIds - Optional array of channel IDs to filter by.
      * @param args.authorIds - Optional array of author user IDs to filter by.
-     * @param args.mentionSelf - Optional flag to filter by mentions of the current user. When true, `query` may be omitted. Adds a request for the session user.
+     * @param args.mentionSelf - Optional flag to filter by mentions of the current user. When true, `query` may be omitted. The client's first such call adds a request for the session user.
      * @param args.dateFrom - Optional start date for filtering (YYYY-MM-DD, inclusive, UTC).
      * @param args.dateTo - Optional end date for filtering (YYYY-MM-DD, inclusive, UTC).
      * @param args.sort - Optional result order. The API defaults to `relevance`.
@@ -55,7 +67,7 @@ export class SearchClient extends BaseClient {
         if (args.authorIds) params.author_ids = args.authorIds
         if (args.mentionSelf) {
             params.query = args.query ?? ''
-            params.to_user_id = (await this.users.getSessionUser()).id
+            params.to_user_id = await this.getSessionUserId()
         }
         if (args.dateFrom) params.after_ts = Date.parse(`${args.dateFrom}T00:00:00Z`) / 1000
         if (args.dateTo) params.before_ts = Date.parse(`${args.dateTo}T23:59:59Z`) / 1000
