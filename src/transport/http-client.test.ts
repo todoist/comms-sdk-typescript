@@ -118,6 +118,8 @@ describe('httpClient', () => {
                     headers: {
                         'Content-Type': 'application/json',
                         Authorization: 'Bearer token',
+                        // Generated for every write, so it can be retried.
+                        'X-Request-Id': expect.stringMatching(/^[0-9a-f-]{36}$/),
                     },
                     body: JSON.stringify({ user_name: 'test', is_active: true }),
                     timeout: 30000,
@@ -186,6 +188,7 @@ describe('httpClient', () => {
                         'Doist-Platform': 'cli',
                         'Content-Type': 'application/x-www-form-urlencoded',
                         Authorization: 'Bearer token',
+                        'X-Request-Id': expect.any(String),
                     },
                     body: 'redirect_uris=https%3A%2F%2Fa.test%2Fcb%2Chttps%3A%2F%2Fb.test%2Fcb&client_name=CLI',
                 }),
@@ -336,6 +339,50 @@ describe('httpClient', () => {
                 requestId: 'req-429',
                 retryAfterMs: 3000,
             })
+        })
+
+        it('should retry a write that got no response, sending the same request id', async () => {
+            mockFetch
+                .mockRejectedValueOnce(new TypeError('fetch failed'))
+                .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1 }), { status: 200 }))
+
+            const result = await request({
+                httpMethod: 'POST',
+                baseUri: 'https://api.test.com',
+                relativePath: '/threads/update',
+                apiToken: 'token',
+                payload: { id: 1, title: 'New title' },
+            })
+
+            expect(result.status).toBe(200)
+            expect(mockFetch).toHaveBeenCalledTimes(2)
+            const [first, second] = mockFetch.mock.calls.map(
+                ([, init]) => (init as RequestInit).headers as Record<string, string>,
+            )
+            expect(first['X-Request-Id']).toEqual(expect.any(String))
+            expect(second['X-Request-Id']).toBe(first['X-Request-Id'])
+        })
+
+        it("should send the caller's request id rather than generate one", async () => {
+            mockFetch.mockResolvedValueOnce(
+                new Response(JSON.stringify({ id: 1 }), { status: 200 }),
+            )
+
+            await request({
+                httpMethod: 'POST',
+                baseUri: 'https://api.test.com',
+                relativePath: '/threads/update',
+                apiToken: 'token',
+                payload: { id: 1 },
+                requestId: 'caller-id',
+            })
+
+            expect(mockFetch).toHaveBeenCalledWith(
+                'https://api.test.com/threads/update',
+                expect.objectContaining({
+                    headers: expect.objectContaining({ 'X-Request-Id': 'caller-id' }),
+                }),
+            )
         })
 
         it('should retry on network errors', async () => {
