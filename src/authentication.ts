@@ -1,7 +1,12 @@
-import { v4 as uuid } from 'uuid'
+import {
+    createOAuthClient,
+    generateState,
+    type OAuthClient,
+    type OAuthToken,
+} from '@todoist/sdk-core/oauth'
 import { BASE_URI } from './consts/endpoints'
-import { isSuccess, request } from './transport/http-client'
-import { CommsRequestError } from './types/errors'
+import { resolveFetch } from './transport/fetch'
+import { toCommsRequestError } from './transport/http-client'
 import type { CustomFetch } from './types/http'
 
 export type AuthOptions = {
@@ -21,9 +26,24 @@ export type AuthOptions = {
  */
 const DEFAULT_AUTH_BASE_URL = 'https://todoist.com'
 
-function getAuthBaseUrl(baseUrl?: string): string {
-    const base = baseUrl ?? DEFAULT_AUTH_BASE_URL
-    return base.endsWith('/') ? base.slice(0, -1) : base
+/**
+ * sdk-core's OAuth client for Todoist's authorization server. Parameters go
+ * as JSON, which Todoist's endpoints read as well as a form. Errors reject as
+ * a {@link CommsRequestError}.
+ */
+function getOAuthClient(options?: AuthOptions): OAuthClient {
+    return createOAuthClient({
+        baseUrl: options?.baseUrl ?? DEFAULT_AUTH_BASE_URL,
+        endpoints: {
+            authorize: 'oauth/authorize',
+            token: 'oauth/access_token',
+            revoke: 'api/v1/revoke',
+            registration: 'oauth/register',
+        },
+        bodyType: 'json',
+        fetch: resolveFetch(options?.customFetch),
+        createError: toCommsRequestError,
+    })
 }
 
 /**
@@ -199,8 +219,12 @@ export type ClientRegistrationResponse = Omit<
     clientSecretExpiresAt?: Date | null
 }
 
+/**
+ * A random `state` for {@link getAuthorizationUrl}, to match against the one
+ * the redirect comes back with: 128 random bits as 32 hex characters.
+ */
 export function getAuthStateParameter(): string {
-    return uuid()
+    return generateState()
 }
 
 /**
@@ -221,58 +245,26 @@ export function getAuthorizationUrl(
     redirectUri?: string,
     baseUrl?: string,
 ): string {
-    if (!scopes?.length) {
-        throw new Error('At least one scope value is required.')
-    }
-
-    const authBaseUrl = `${getAuthBaseUrl(baseUrl)}/oauth`
-    const scope = scopes.join(' ')
-    const params = new URLSearchParams({
-        client_id: clientId,
-        response_type: 'code',
-        scope,
+    return getOAuthClient({ baseUrl }).getAuthorizationUrl({
+        clientId,
+        scopes,
         state,
+        redirectUri,
         resource: BASE_URI,
     })
-
-    if (redirectUri) {
-        params.append('redirect_uri', redirectUri)
-    }
-
-    return `${authBaseUrl}/authorize?${params.toString()}`
 }
 
 export async function getAuthToken(
     args: AuthTokenRequestArgs,
     options?: AuthOptions,
 ): Promise<AuthTokenResponse> {
-    const tokenUrl = `${getAuthBaseUrl(options?.baseUrl)}/oauth/access_token`
-
-    const payload = {
+    const token = await getOAuthClient(options).exchangeCode({
         clientId: args.clientId,
         clientSecret: args.clientSecret,
         code: args.code,
-        grantType: 'authorization_code',
-        ...(args.redirectUri && { redirectUri: args.redirectUri }),
-    }
-
-    const response = await request<AuthTokenResponse>({
-        httpMethod: 'POST',
-        baseUri: tokenUrl,
-        relativePath: '',
-        payload,
-        customFetch: options?.customFetch,
+        redirectUri: args.redirectUri || undefined,
     })
-
-    if (!isSuccess(response) || !response.data?.accessToken) {
-        throw new CommsRequestError('Authentication token exchange failed.', {
-            httpStatusCode: response.status,
-            responseData: response.data,
-            headers: new Headers(response.headers),
-        })
-    }
-
-    return response.data
+    return toAuthTokenResponse(token)
 }
 
 /**
@@ -296,53 +288,33 @@ export async function refreshAuthToken(
     args: RefreshAuthTokenRequestArgs,
     options?: AuthOptions,
 ): Promise<AuthTokenResponse> {
-    const tokenUrl = `${getAuthBaseUrl(options?.baseUrl)}/oauth/access_token`
-
-    const payload = {
+    const token = await getOAuthClient(options).refreshToken({
         clientId: args.clientId,
         clientSecret: args.clientSecret,
         refreshToken: args.refreshToken,
-        grantType: 'refresh_token',
-    }
-
-    const response = await request<AuthTokenResponse>({
-        httpMethod: 'POST',
-        baseUri: tokenUrl,
-        relativePath: '',
-        payload,
-        customFetch: options?.customFetch,
     })
-
-    if (!isSuccess(response) || !response.data?.accessToken) {
-        throw new CommsRequestError('Authentication token refresh failed.', {
-            httpStatusCode: response.status,
-            responseData: response.data,
-            headers: new Headers(response.headers),
-        })
-    }
-
-    return response.data
+    return toAuthTokenResponse(token)
 }
 
+/**
+ * Revokes an access token
+ * ({@link https://datatracker.ietf.org/doc/html/rfc7009 RFC 7009}), sending the
+ * client credentials in an `Authorization: Basic` header.
+ *
+ * @returns `true` once the server has revoked the token.
+ * @throws {@link CommsRequestError} If the revocation fails
+ */
 export async function revokeAuthToken(
     args: RevokeAuthTokenRequestArgs,
     options?: AuthOptions,
 ): Promise<boolean> {
-    const revokeUrl = `${getAuthBaseUrl(options?.baseUrl)}/api/v1/revoke`
-
-    const response = await request({
-        httpMethod: 'POST',
-        baseUri: revokeUrl,
-        relativePath: '',
-        payload: {
-            clientId: args.clientId,
-            clientSecret: args.clientSecret,
-            token: args.accessToken,
-        },
-        customFetch: options?.customFetch,
+    await getOAuthClient(options).revokeToken({
+        clientId: args.clientId,
+        clientSecret: args.clientSecret,
+        token: args.accessToken,
+        tokenTypeHint: 'access_token',
     })
-
-    return isSuccess(response)
+    return true
 }
 
 /**
@@ -366,35 +338,14 @@ export async function registerClient(
     args: ClientRegistrationRequest,
     options?: AuthOptions,
 ): Promise<ClientRegistrationResponse> {
-    const registerUrl = `${getAuthBaseUrl(options?.baseUrl)}/oauth/register`
+    const registration = await getOAuthClient(options).registerClient(args)
+    return registration as ClientRegistrationResponse
+}
 
-    const response = await request<RawClientRegistrationResponse>({
-        httpMethod: 'POST',
-        baseUri: registerUrl,
-        relativePath: '',
-        payload: { ...args, scope: args.scope?.join(' ') },
-        customFetch: options?.customFetch,
-    })
-
-    if (!isSuccess(response) || !response.data?.clientId) {
-        throw new CommsRequestError('Dynamic client registration failed.', {
-            httpStatusCode: response.status,
-            responseData: response.data,
-            headers: new Headers(response.headers),
-        })
-    }
-
-    const { clientIdIssuedAt, clientSecretExpiresAt, scope, ...rest } = response.data
-    return {
-        ...rest,
-        scope: scope ? (scope.split(' ') as CommsScope[]) : undefined,
-        clientIdIssuedAt:
-            clientIdIssuedAt !== undefined ? new Date(clientIdIssuedAt * 1000) : undefined,
-        clientSecretExpiresAt:
-            clientSecretExpiresAt === undefined
-                ? undefined
-                : clientSecretExpiresAt === 0
-                  ? null
-                  : new Date(clientSecretExpiresAt * 1000),
-    }
+/**
+ * sdk-core's token as an {@link AuthTokenResponse}. Todoist only issues bearer
+ * tokens, and always says so; the fallback only keeps `tokenType` a string.
+ */
+function toAuthTokenResponse(token: OAuthToken): AuthTokenResponse {
+    return { ...token, tokenType: token.tokenType ?? 'Bearer' }
 }
