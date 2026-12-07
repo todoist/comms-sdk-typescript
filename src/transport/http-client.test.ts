@@ -1,7 +1,8 @@
+import { NetworkError } from '@todoist/sdk-core'
 import { vi } from 'vitest'
 import { listenOptions, server } from '../testUtils/msw-setup'
 import { CommsRequestError } from '../types/errors'
-import { isSuccess, paramsSerializer, request } from './http-client'
+import { isSuccess, request } from './http-client'
 
 const mockFetch = vi.fn()
 global.fetch = mockFetch as unknown as typeof fetch
@@ -20,43 +21,8 @@ describe('httpClient', () => {
         mockFetch.mockClear()
     })
 
-    describe('paramsSerializer', () => {
-        it('should serialize simple params', () => {
-            const params = {
-                id: 1,
-                name: 'test',
-                active: true,
-            }
-
-            const result = paramsSerializer(params)
-            expect(result).toBe('id=1&name=test&active=true')
-        })
-
-        it('should serialize arrays as comma-separated values', () => {
-            const params = {
-                ids: [1, 2, 3],
-                tags: ['a', 'b'],
-            }
-
-            const result = paramsSerializer(params)
-            expect(result).toBe('ids=1%2C2%2C3&tags=a%2Cb')
-        })
-
-        it('should skip null and undefined values', () => {
-            const params = {
-                id: 1,
-                name: null,
-                active: undefined,
-                valid: 'yes',
-            }
-
-            const result = paramsSerializer(params)
-            expect(result).toBe('id=1&valid=yes')
-        })
-    })
-
     describe('request', () => {
-        it('should make successful GET request', async () => {
+        it('should make successful GET request, with no Content-Type since it sends no body', async () => {
             const mockResponse = {
                 ok: true,
                 status: 200,
@@ -80,7 +46,6 @@ describe('httpClient', () => {
                 expect.objectContaining({
                     method: 'GET',
                     headers: {
-                        'Content-Type': 'application/json',
                         Authorization: 'Bearer token',
                     },
                     timeout: 30000,
@@ -154,7 +119,6 @@ describe('httpClient', () => {
                 'https://api.test.com/users',
                 expect.objectContaining({
                     headers: {
-                        'Content-Type': 'application/json',
                         'Doist-Platform': 'cli',
                         Authorization: 'Bearer token',
                     },
@@ -224,7 +188,6 @@ describe('httpClient', () => {
                 'https://api.test.com/users',
                 expect.objectContaining({
                     headers: {
-                        'Content-Type': 'application/json',
                         'Doist-Platform': 'cli',
                         Authorization: 'Bearer token',
                         'X-Request-Id': 'req-123',
@@ -257,7 +220,6 @@ describe('httpClient', () => {
                 'https://api.test.com/users',
                 expect.objectContaining({
                     headers: {
-                        'Content-Type': 'application/json',
                         'Doist-Platform': 'cli',
                         Authorization: 'Bearer token',
                     },
@@ -361,6 +323,69 @@ describe('httpClient', () => {
             )
             expect(first['X-Request-Id']).toEqual(expect.any(String))
             expect(second['X-Request-Id']).toBe(first['X-Request-Id'])
+        })
+
+        it('should send a GET payload as snake_case query parameters, arrays comma-separated', async () => {
+            mockFetch.mockResolvedValueOnce(new Response('[]', { status: 200 }))
+
+            await request({
+                httpMethod: 'GET',
+                baseUri: 'https://api.test.com/api/v1/',
+                relativePath: 'threads/get',
+                apiToken: 'token',
+                payload: { channelId: 'c1', userIds: [1, 2], archived: undefined },
+            })
+
+            expect(mockFetch).toHaveBeenCalledWith(
+                'https://api.test.com/api/v1/threads/get?channel_id=c1&user_ids=1%2C2',
+                expect.objectContaining({ method: 'GET', body: undefined }),
+            )
+        })
+
+        it('should cancel the body of a successful response it was told to ignore', async () => {
+            const cancel = vi.fn()
+            mockFetch.mockResolvedValueOnce(
+                new Response(new ReadableStream({ cancel }), { status: 200 }),
+            )
+
+            const result = await request({
+                httpMethod: 'POST',
+                baseUri: 'https://api.test.com',
+                relativePath: '/comments/remove',
+                apiToken: 'token',
+                payload: { id: 1 },
+                ignoreResponseBody: true,
+            })
+
+            expect(result).toMatchObject({ status: 200, data: undefined })
+            expect(cancel).toHaveBeenCalledTimes(1)
+        })
+
+        it('should reject with the response headers when a successful body stops arriving', async () => {
+            const dropped = Object.assign(new TypeError('terminated'), {
+                cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }),
+            })
+            const body = new ReadableStream({
+                start(controller) {
+                    controller.enqueue(new TextEncoder().encode('{"results":['))
+                    controller.error(dropped)
+                },
+            })
+            mockFetch.mockResolvedValueOnce(
+                new Response(body, { status: 200, headers: { 'X-Request-Id': 'req-200' } }),
+            )
+
+            const error = await request({
+                httpMethod: 'GET',
+                baseUri: 'https://api.test.com',
+                relativePath: '/threads/get',
+                apiToken: 'token',
+            }).catch((caught: unknown) => caught)
+
+            expect(mockFetch).toHaveBeenCalledTimes(1)
+            expect(error).toBeInstanceOf(CommsRequestError)
+            expect(error).toMatchObject({ requestId: 'req-200' })
+            expect((error as CommsRequestError).cause).toBeInstanceOf(NetworkError)
         })
 
         it('should retry on network errors', async () => {
