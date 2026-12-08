@@ -9,6 +9,21 @@ import {
 import type { SearchArgs, SearchConversationArgs, SearchThreadArgs } from '../types/requests'
 import { BaseClient } from './base-client'
 
+const SECONDS_PER_DAY = 86_400
+
+/** Returns the Unix time in seconds at the start of a `YYYY-MM-DD` day in UTC. */
+function utcDayStart(name: string, date: string): number {
+    const milliseconds = Date.parse(`${date}T00:00:00Z`)
+    const isCalendarDate =
+        /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+        !Number.isNaN(milliseconds) &&
+        new Date(milliseconds).toISOString().startsWith(date)
+    if (!isCalendarDate) {
+        throw new Error(`${name} must be a YYYY-MM-DD date, got "${date}"`)
+    }
+    return milliseconds / 1000
+}
+
 /**
  * Client for interacting with Comms search endpoints.
  */
@@ -21,10 +36,10 @@ export class SearchClient extends BaseClient {
      * @param args.workspaceId - The workspace ID to search in.
      * @param args.type - Optional result type. `conversations` matches group chat titles, and its results have no `messageId`. When omitted, results are threads, comments, and messages.
      * @param args.channelIds - Optional array of channel IDs to filter by.
-     * @param args.authorIds - Optional array of author user IDs to filter by.
+     * @param args.authorIds - Optional author to filter by, as a one-item array. Comms search filters by one author, so more than one throws.
      * @param args.mentionSelf - Optional flag to filter by mentions of the current user. When true, `query` may be omitted.
-     * @param args.dateFrom - Optional start date for filtering (YYYY-MM-DD).
-     * @param args.dateTo - Optional end date for filtering (YYYY-MM-DD).
+     * @param args.dateFrom - Optional start date for filtering (YYYY-MM-DD, inclusive, UTC).
+     * @param args.dateTo - Optional end date for filtering (YYYY-MM-DD, inclusive, UTC).
      * @param args.limit - Optional limit on number of results returned.
      * @param args.cursor - Optional cursor for pagination.
      * @returns Search results with pagination.
@@ -37,15 +52,21 @@ export class SearchClient extends BaseClient {
      * })
      * ```
      */
-    search(args: SearchArgs): Promise<SearchResponse> {
+    async search(args: SearchArgs): Promise<SearchResponse> {
+        if (args.authorIds && args.authorIds.length > 1) {
+            throw new Error(
+                `Comms search filters by one author; got ${args.authorIds.length} authorIds`,
+            )
+        }
+
         const params: Record<string, unknown> = { workspace_id: args.workspaceId }
         if (args.query !== undefined) params.query = args.query
         if (args.type) params.type = args.type
         if (args.channelIds) params.channel_ids = args.channelIds
-        if (args.authorIds) params.author_ids = args.authorIds
+        if (args.authorIds?.length) params.from_user_id = args.authorIds[0]
         if (args.mentionSelf !== undefined) params.mention_self = args.mentionSelf
-        if (args.dateFrom) params.date_from = args.dateFrom
-        if (args.dateTo) params.date_to = args.dateTo
+        if (args.dateFrom) params.after_ts = utcDayStart('dateFrom', args.dateFrom)
+        if (args.dateTo) params.before_ts = utcDayStart('dateTo', args.dateTo) + SECONDS_PER_DAY - 1
         if (args.limit) params.limit = args.limit
         if (args.cursor) params.cursor_mark = args.cursor
 

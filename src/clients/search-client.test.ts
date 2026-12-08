@@ -150,6 +150,63 @@ describe('SearchClient — request parameters', () => {
 
         expect(captured.params.has('type')).toBe(false)
     })
+
+    it('sends one author as from_user_id', async () => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.search.search({ query: 'match', workspaceId: 1, authorIds: [42] })
+
+        expect(captured.params.get('from_user_id')).toBe('42')
+        expect(captured.params.has('author_ids')).toBe(false)
+    })
+
+    it('rejects more than one author before sending the search', async () => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await expect(
+            api.search.search({ query: 'match', workspaceId: 1, authorIds: [42, 43] }),
+        ).rejects.toThrow('Comms search filters by one author; got 2 authorIds')
+
+        expect(captured.params.has('workspace_id')).toBe(false)
+    })
+
+    it('sends dateFrom as after_ts at the start of the UTC day', async () => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.search.search({ query: 'match', workspaceId: 1, dateFrom: '2026-11-13' })
+
+        expect(captured.params.get('after_ts')).toBe('1794528000')
+        expect(captured.params.has('date_from')).toBe(false)
+    })
+
+    it('sends dateTo as before_ts at the end of the UTC day', async () => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.search.search({ query: 'match', workspaceId: 1, dateTo: '2026-12-04' })
+
+        expect(captured.params.get('before_ts')).toBe('1796428799')
+        expect(captured.params.has('date_to')).toBe(false)
+    })
+
+    it.each([
+        ['dateFrom', '2026-11-13T10:00:00Z'],
+        ['dateFrom', '2026-02-30'],
+        ['dateTo', '13/11/2026'],
+        ['dateTo', '2026-13-01'],
+    ])('rejects %s "%s" before sending the search', async (name, value) => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await expect(
+            api.search.search({ query: 'match', workspaceId: 1, [name]: value }),
+        ).rejects.toThrow(`${name} must be a YYYY-MM-DD date`)
+
+        expect(captured.params.has('workspace_id')).toBe(false)
+    })
 })
 
 describe('SearchClient — result parsing', () => {
