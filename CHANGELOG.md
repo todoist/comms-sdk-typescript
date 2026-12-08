@@ -1,3 +1,13 @@
+## [7.0.0](https://github.com/todoist/comms-sdk-typescript/compare/v6.3.1...v7.0.0) (2026-12-08)
+
+### ⚠ BREAKING CHANGES
+
+* **search:** send author and date filters the API accepts (#189)
+
+### Bug Fixes
+
+* **search:** send author and date filters the API accepts ([#189](https://github.com/todoist/comms-sdk-typescript/issues/189)) ([66574a0](https://github.com/todoist/comms-sdk-typescript/commit/66574a0293dcdc0c6b634ce2787eda35cc33d8b0))
+
 ## [6.3.1](https://github.com/todoist/comms-sdk-typescript/compare/v6.3.0...v6.3.1) (2026-12-04)
 
 ### Bug Fixes
