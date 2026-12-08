@@ -40,16 +40,6 @@ const KNOWN_PROBLEMS: { [K in CallName | keyof typeof MORE_SHAPES]?: string[] } 
     ],
     'inbox.getInbox': ['GET inbox/get: the server ignores "cursor"'],
     'inbox.archiveAll': ['POST inbox/archive_all: the server ignores "channel_ids"'],
-    'search.search': [
-        'GET search: the server ignores "author_ids"',
-        'GET search: the server ignores "mention_self"',
-        'GET search: the server ignores "date_from"',
-        'GET search: the server ignores "date_to"',
-    ],
-    'search.search for mentions, with no text': [
-        'GET search: the server ignores "mention_self"',
-        'GET search: the server requires "query"',
-    ],
     'search.searchThread': [
         'GET search/thread: the server ignores "limit"',
         'GET search/thread: the server ignores "cursor"',
@@ -90,6 +80,7 @@ const CHANNEL_SETTINGS = {
     defaultRecipients: [USER],
     isFavorited: true,
     icon: 1,
+    iconName: 'airplane' as const,
 }
 // A reaction goes on one of these. The SDK sends the first it finds, and
 // MORE_SHAPES sends the others.
