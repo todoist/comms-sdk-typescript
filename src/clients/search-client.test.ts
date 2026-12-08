@@ -170,6 +170,25 @@ describe('SearchClient — request parameters', () => {
         expect(captured.params.has('from_user_id')).toBe(false)
     })
 
+    it.each([
+        [
+            { dateFrom: '', dateTo: '2026-12-04' },
+            { after_ts: null, before_ts: '1796428799' },
+        ],
+        [
+            { dateFrom: '2026-11-13', dateTo: '' },
+            { after_ts: '1794528000', before_ts: null },
+        ],
+    ])('treats an empty date as no bound: %o', async (dates, expected) => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.search.search({ query: 'match', workspaceId: 1, ...dates })
+
+        expect(captured.params.get('after_ts')).toBe(expected.after_ts)
+        expect(captured.params.get('before_ts')).toBe(expected.before_ts)
+    })
+
     it('rejects more than one author before sending the search', async () => {
         const captured = captureSearchParams()
 
