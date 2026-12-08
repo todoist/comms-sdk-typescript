@@ -161,6 +161,15 @@ describe('SearchClient — request parameters', () => {
         expect(captured.params.has('author_ids')).toBe(false)
     })
 
+    it('sends no author filter for an empty authorIds', async () => {
+        const captured = captureSearchParams()
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.search.search({ query: 'match', workspaceId: 1, authorIds: [] })
+
+        expect(captured.params.has('from_user_id')).toBe(false)
+    })
+
     it('rejects more than one author before sending the search', async () => {
         const captured = captureSearchParams()
 
