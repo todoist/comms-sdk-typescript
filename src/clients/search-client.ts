@@ -10,6 +10,21 @@ import type { SearchArgs, SearchConversationArgs, SearchThreadArgs } from '../ty
 import { BaseClient, type ClientConfig } from './base-client'
 import { UsersClient } from './users-client'
 
+const SECONDS_PER_DAY = 86_400
+
+/** Returns the Unix time in seconds at the start of a `YYYY-MM-DD` day in UTC. */
+function utcDayStart(name: string, date: string): number {
+    const milliseconds = Date.parse(`${date}T00:00:00Z`)
+    const isCalendarDate =
+        /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+        !Number.isNaN(milliseconds) &&
+        new Date(milliseconds).toISOString().startsWith(date)
+    if (!isCalendarDate) {
+        throw new Error(`${name} must be a YYYY-MM-DD date, got "${date}"`)
+    }
+    return milliseconds / 1000
+}
+
 /**
  * Client for interacting with Comms search endpoints.
  */
@@ -65,12 +80,12 @@ export class SearchClient extends BaseClient {
         if (args.sort) params.sort = args.sort
         if (args.channelIds) params.channel_ids = args.channelIds
         if (args.authorIds) params.author_ids = args.authorIds
+        if (args.dateFrom) params.after_ts = utcDayStart('dateFrom', args.dateFrom)
+        if (args.dateTo) params.before_ts = utcDayStart('dateTo', args.dateTo) + SECONDS_PER_DAY - 1
         if (args.mentionSelf) {
             params.query = args.query ?? ''
             params.to_user_id = await this.getSessionUserId()
         }
-        if (args.dateFrom) params.after_ts = Date.parse(`${args.dateFrom}T00:00:00Z`) / 1000
-        if (args.dateTo) params.before_ts = Date.parse(`${args.dateTo}T23:59:59Z`) / 1000
         if (args.limit) params.limit = args.limit
         if (args.cursor) params.cursor_mark = args.cursor
 

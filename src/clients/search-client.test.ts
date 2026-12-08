@@ -233,6 +233,28 @@ describe('SearchClient — request parameters', () => {
         })
     })
 
+    it.each([
+        ['dateFrom', '2026-11-13T10:00:00Z'],
+        ['dateFrom', '2026-02-30'],
+        ['dateTo', '13/11/2026'],
+        ['dateTo', '2026-13-01'],
+    ])('rejects %s "%s" before sending the search', async (name, value) => {
+        let searches = 0
+        server.use(
+            http.get(`${BASE}/search`, () => {
+                searches += 1
+                return HttpResponse.json({ items: [], has_more: false, is_plan_restricted: false })
+            }),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await expect(
+            api.search.search({ query: 'match', workspaceId: 1, [name]: value }),
+        ).rejects.toThrow(`${name} must be a YYYY-MM-DD date`)
+
+        expect(searches).toBe(0)
+    })
+
     it('sends dateFrom as after_ts at the start of the UTC day', async () => {
         const captured = captureSearchParams()
 
