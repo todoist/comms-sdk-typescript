@@ -45,6 +45,48 @@ describe('InboxClient — wire serialization', () => {
         expect(params.get('archive_filter')).toBe('all')
     })
 
+    it('getInbox sends the paging and filter params the API accepts', async () => {
+        const capturedUrls: URL[] = []
+        server.use(
+            http.get(`${BASE}/inbox/get`, ({ request }) => {
+                capturedUrls.push(new URL(request.url))
+                return HttpResponse.json([])
+            }),
+        )
+        const otherThreadId = 'CQ7yksHFbYFrSPVTaHVCu'
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.inbox.getInbox({
+            workspaceId: 1,
+            excludeThreadIds: [TEST_THREAD_ID, otherThreadId],
+            onlyUnread: true,
+            onlyDirectMentions: false,
+        })
+
+        const params = (capturedUrls[0] as URL).searchParams
+        expect(params.getAll('exclude_thread_ids')).toEqual([
+            JSON.stringify([TEST_THREAD_ID, otherThreadId]),
+        ])
+        expect(params.get('only_unread')).toBe('true')
+        expect(params.get('only_direct_mentions')).toBe('false')
+    })
+
+    it('getInbox leaves the filters out when they are not set', async () => {
+        const capturedUrls: URL[] = []
+        server.use(
+            http.get(`${BASE}/inbox/get`, ({ request }) => {
+                capturedUrls.push(new URL(request.url))
+                return HttpResponse.json([])
+            }),
+        )
+
+        const api = new CommsApi(TEST_API_TOKEN)
+        await api.inbox.getInbox({ workspaceId: 1 })
+
+        const params = (capturedUrls[0] as URL).searchParams
+        expect([...params.keys()]).toEqual(['workspace_id'])
+    })
+
     it('exposes pinned_ts as pinnedDate without rewriting pinned', async () => {
         server.use(
             http.get(`${BASE}/inbox/get`, () => {

@@ -31,8 +31,12 @@ export class InboxClient extends BaseClient {
      * @param args.newerThan - Optional date to get items newer than.
      * @param args.olderThan - Optional date to get items older than.
      * @param args.limit - Optional limit on number of items returned.
-     * @param args.cursor - Optional cursor for pagination.
+     * @param args.cursor - Deprecated: the API ignores it.
      * @param args.archiveFilter - Optional filter: 'active' (default), 'archived', or 'all'.
+     * @param args.excludeThreadIds - Optional threads to leave out, applied before `limit`.
+     * @param args.onlyUnread - Optional: only unread threads, applied before `limit`.
+     * @param args.onlyDirectMentions - Optional: `true` for only threads that mention the
+     * viewer directly, `false` for only the others.
      * @returns Inbox threads.
      *
      * @example
@@ -40,6 +44,15 @@ export class InboxClient extends BaseClient {
      * const inbox = await api.inbox.getInbox({
      *   workspaceId: 123,
      *   newerThan: new Date('2024-01-01'),
+     * })
+     *
+     * // Next page: threads last updated at or before the oldest one seen,
+     * // without the ones already returned
+     * const oldest = inbox[inbox.length - 1]
+     * const nextPage = await api.inbox.getInbox({
+     *   workspaceId: 123,
+     *   olderThan: oldest.lastUpdated,
+     *   excludeThreadIds: inbox.map((thread) => thread.id),
      * })
      *
      * // Include archived (done) items alongside active ones
@@ -56,6 +69,13 @@ export class InboxClient extends BaseClient {
         if (args.limit) params.limit = args.limit
         if (args.cursor) params.cursor = args.cursor
         if (args.archiveFilter) params.archive_filter = args.archiveFilter
+        // JSON-encoded, as getUsersByIds sends its ids: the shared serializer joins
+        // arrays with commas, which the API reads as one id.
+        if (args.excludeThreadIds?.length)
+            params.exclude_thread_ids = JSON.stringify(args.excludeThreadIds)
+        if (args.onlyUnread !== undefined) params.only_unread = args.onlyUnread
+        if (args.onlyDirectMentions !== undefined)
+            params.only_direct_mentions = args.onlyDirectMentions
 
         return request<InboxThread[]>({
             httpMethod: 'GET',

@@ -274,10 +274,21 @@ export type ArchiveFilter = (typeof ARCHIVE_FILTER_VALUES)[number]
 export type GetInboxArgs = {
     workspaceId: number
     newerThan?: Date
+    /**
+     * Threads last updated at or before this time. To page, pass the oldest
+     * `lastUpdated` of the previous page, and its threads in `excludeThreadIds`.
+     */
     olderThan?: Date
     limit?: number
+    /** @deprecated The API ignores it. Page with `olderThan` and `excludeThreadIds`. */
     cursor?: string
     archiveFilter?: ArchiveFilter
+    /** Threads to leave out, applied before `limit`. The API takes at most 500. */
+    excludeThreadIds?: string[]
+    /** Only unread threads, applied before `limit`. */
+    onlyUnread?: boolean
+    /** `true` for only threads that mention the viewer directly, `false` for only the others. */
+    onlyDirectMentions?: boolean
 }
 
 export type ArchiveAllArgs = {
