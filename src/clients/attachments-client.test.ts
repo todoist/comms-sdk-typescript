@@ -74,11 +74,13 @@ describe('AttachmentsClient', () => {
         it('reads the start of a long conversation upload and says it was cut', async () => {
             const uploadId = generateId()
             const conversationId = generateId()
+            let authorization: string | null = null
             let requestedPath: string | null = null
             server.use(
                 http.get(
                     apiUrl(`api/v1.0/files/conversation_text/${conversationId}/${uploadId}`),
                     ({ request }) => {
+                        authorization = request.headers.get('Authorization')
                         requestedPath = new URL(request.url).pathname
                         return HttpResponse.json({
                             text: 'line 1\nline 2\n',
@@ -94,6 +96,7 @@ describe('AttachmentsClient', () => {
                 byteLength: 14,
                 truncated: true,
             })
+            expect(authorization).toBe(`Bearer ${TEST_API_TOKEN}`)
             expect(requestedPath).toBe(
                 `/api/v1.0/files/conversation_text/${conversationId}/${uploadId}`,
             )
