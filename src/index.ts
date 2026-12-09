@@ -6,6 +6,8 @@ export {
     ImageReadResultSchema,
     type ImageReadMimeType,
     type ImageReadResult,
+    TextReadResultSchema,
+    type TextReadResult,
 } from './clients/attachments-client'
 export { ChannelsClient } from './clients/channels-client'
 export { CommentsClient } from './clients/comments-client'

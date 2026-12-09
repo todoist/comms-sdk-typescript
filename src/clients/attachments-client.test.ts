@@ -24,6 +24,100 @@ describe('AttachmentsClient', () => {
         client = new AttachmentsClient({ apiToken: TEST_API_TOKEN })
     })
 
+    describe('readText', () => {
+        it('reads the text of a thread upload with the caller token', async () => {
+            const uploadId = generateId()
+            const threadId = generateId()
+            let authorization: string | null = null
+            let requestedPath: string | null = null
+            server.use(
+                http.get(apiUrl(`api/v1.0/files/text/${threadId}/${uploadId}`), ({ request }) => {
+                    authorization = request.headers.get('Authorization')
+                    requestedPath = new URL(request.url).pathname
+                    return HttpResponse.json({
+                        text: 'house,points\nGryffindor,482\n',
+                        byte_length: 28,
+                        truncated: false,
+                    })
+                }),
+            )
+
+            await expect(client.readText(uploadId, threadId)).resolves.toEqual({
+                text: 'house,points\nGryffindor,482\n',
+                byteLength: 28,
+                truncated: false,
+            })
+            expect(authorization).toBe(`Bearer ${TEST_API_TOKEN}`)
+            expect(requestedPath).toBe(`/api/v1.0/files/text/${threadId}/${uploadId}`)
+        })
+
+        it('rejects invalid IDs before making a request', async () => {
+            let handlerCalled = false
+            server.use(
+                http.get(apiUrl('api/v1.0/files/text/*'), () => {
+                    handlerCalled = true
+                    return HttpResponse.json({})
+                }),
+            )
+
+            await expect(client.readText('https://example.com/file', generateId())).rejects.toThrow(
+                'invalid uploadId',
+            )
+            await expect(client.readText(generateId(), 'not-a-thread')).rejects.toThrow(
+                'invalid threadId',
+            )
+            expect(handlerCalled).toBe(false)
+        })
+    })
+
+    describe('readConversationText', () => {
+        it('reads the start of a long conversation upload and says it was cut', async () => {
+            const uploadId = generateId()
+            const conversationId = generateId()
+            let requestedPath: string | null = null
+            server.use(
+                http.get(
+                    apiUrl(`api/v1.0/files/conversation_text/${conversationId}/${uploadId}`),
+                    ({ request }) => {
+                        requestedPath = new URL(request.url).pathname
+                        return HttpResponse.json({
+                            text: 'line 1\nline 2\n',
+                            byte_length: 14,
+                            truncated: true,
+                        })
+                    },
+                ),
+            )
+
+            await expect(client.readConversationText(uploadId, conversationId)).resolves.toEqual({
+                text: 'line 1\nline 2\n',
+                byteLength: 14,
+                truncated: true,
+            })
+            expect(requestedPath).toBe(
+                `/api/v1.0/files/conversation_text/${conversationId}/${uploadId}`,
+            )
+        })
+
+        it('rejects invalid IDs before making a request', async () => {
+            let handlerCalled = false
+            server.use(
+                http.get(apiUrl('api/v1.0/files/conversation_text/*'), () => {
+                    handlerCalled = true
+                    return HttpResponse.json({})
+                }),
+            )
+
+            await expect(
+                client.readConversationText('https://example.com/file', generateId()),
+            ).rejects.toThrow('invalid uploadId')
+            await expect(
+                client.readConversationText(generateId(), 'not-a-conversation'),
+            ).rejects.toThrow('invalid conversationId')
+            expect(handlerCalled).toBe(false)
+        })
+    })
+
     describe('readConversationImage', () => {
         it('reads a conversation image by upload ID with the caller token', async () => {
             const uploadId = generateId()
