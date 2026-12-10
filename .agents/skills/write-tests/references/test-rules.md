@@ -29,7 +29,7 @@ The real boundary here is the Comms API: MSW handlers (`server.use`), or a `cust
 
 | Flag                                                                            | Fine                                                                                                                                                                   |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A **new** `vi.mock` of an internal module, to make setup easier                 | The suite-wide transport seam in `src/testUtils/msw-setup.ts`, which lets MSW see requests                                                                             |
+| A **new** `vi.mock` of an internal module, to make setup easier                 | The API mock in `src/testUtils/msw-setup.ts`, which routes the transport to the global `fetch` so MSW sees requests                                                    |
 | Mocking the function the test is about, or one that computes its expected value | A call-through mock of `@doist/sdk-kmp` that records what the SDK hands the shared library, next to assertions on the result (`src/utils/reply-recipients.test.ts:12`) |
 
 New tests should answer requests with MSW rather than mock a client or the transport.

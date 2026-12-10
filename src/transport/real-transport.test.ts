@@ -1,19 +1,15 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
-import { useRealTransport } from '../testUtils/msw-setup'
 import { CommsRequestError } from '../types/errors'
 import { closeDefaultDispatcher } from './default-transport'
 import { fetchWithRetry } from './fetch-with-retry'
 
 // Exercise the real transport, sdk-core's default fetch (undici's own `fetch`
-// on Node), against a real local server, rather than the suite-wide seam that
-// routes everything to the global `fetch`. Under the seam, compressed bodies
+// on Node), against a real local server. This file doesn't import the MSW
+// setup, which routes requests to the global `fetch`; there, compressed bodies
 // are decoded by Node's global `fetch`, so only this file shows what the SDK
 // does with them in production.
-beforeAll(() => {
-    useRealTransport()
-})
 
 const PAYLOAD = {
     results: Array.from({ length: 200 }, (_, index) => ({

@@ -1,10 +1,14 @@
 import { NetworkError } from '@todoist/sdk-core'
+import { routeDefaultFetchToGlobal } from '@todoist/sdk-core/testing'
 import { CommsRequestError } from '../types/errors'
 import type { CustomFetchResponse } from '../types/http'
 import { fetchWithRetry } from './fetch-with-retry'
 
-// The suite routes sdk-core's default fetch to the global `fetch` (see
-// `testUtils/msw-setup.ts`), so each test answers requests by stubbing it.
+// Send sdk-core's default fetch to the global `fetch`, which each test stubs
+// to answer its requests, from now until the file's tests are done.
+const restoreDefaultFetch = routeDefaultFetchToGlobal()
+afterAll(restoreDefaultFetch)
+
 let mockFetch: ReturnType<typeof vi.fn>
 
 function createJsonResponse(body: unknown, status: number = 200): Response {

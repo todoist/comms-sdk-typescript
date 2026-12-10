@@ -1,39 +1,18 @@
-import { routeDefaultFetchToGlobal } from '@todoist/sdk-core/testing'
-import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll } from 'vitest'
-
-// In production, requests without a `customFetch` go through sdk-core's
-// default fetch, which on Node is undici's own `fetch`. MSW intercepts the
-// *global* `fetch`, not that separate undici instance, so route the suite's
-// requests to the global `fetch` and MSW then intercepts them as usual.
-//
-// This file is a global `setupFiles` entry, so it runs before every test file.
+import { setupApiMock } from '@todoist/sdk-core/testing'
+import { getCommsBaseUri } from '../consts/endpoints'
 
 /**
- * Undoes the routing for the rest of the test file, for a file that drives the
- * real transport against a local server, such as
- * `src/transport/real-transport.test.ts`.
+ * sdk-core's mock of the Comms API, for the test file that imports this module
+ * (directly, or through `msw-handlers.ts`). It routes sdk-core's default fetch
+ * to the global `fetch`, which MSW intercepts, starts an MSW server that fails
+ * any request no handler matches, and removes each test's handlers after it.
+ *
+ * Answer a request with `mockApiResponse`, giving the endpoint relative to the
+ * versioned base URL (`users/get`) or as a full URL, and read it back with
+ * `getLastRequest`, or `getAllRequests` for every request in the test. Add a
+ * handler of your own with `server.use(...)`.
  */
-export const useRealTransport = routeDefaultFetchToGlobal()
+export const apiMock = setupApiMock({ baseUrl: getCommsBaseUri() })
 
-// Create MSW server instance
-export const server = setupServer()
-
-// Only warn on unhandled requests instead of error, since transport/http-client.test.ts
-// uses direct fetch mocking which bypasses MSW
-export const listenOptions = { onUnhandledFrame: 'warn' } as const
-
-// Start server before all tests
-beforeAll(() => {
-    server.listen(listenOptions)
-})
-
-// Reset handlers after each test
-afterEach(() => {
-    server.resetHandlers()
-})
-
-// Clean up after all tests
-afterAll(() => {
-    server.close()
-})
+/** The MSW server, for handlers `mockApiResponse` doesn't cover. */
+export const server = apiMock.server

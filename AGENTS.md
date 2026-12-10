@@ -61,7 +61,7 @@ npm run attw        # how consumers resolve the packed package; the release runs
 - `src/types/`: entities and requests, with most of their Zod schemas. `src/consts/endpoints.ts`: the API's URLs.
 - `src/transport/`: the HTTP client and retries, on sdk-core's transport (`@todoist/sdk-core`).
 - `src/index.ts`: the public API. Anything not exported from it is internal.
-- Tests sit next to the code (`*.test.ts`). MSW answers every request (`src/testUtils/msw-setup.ts`); fixtures and test IDs are in `src/testUtils/test-defaults.ts`.
+- Tests sit next to the code (`*.test.ts`). A test file that imports `src/testUtils/msw-setup.ts` has MSW answer its requests, through sdk-core's API mock; fixtures and test IDs are in `src/testUtils/test-defaults.ts`.
 - `website/`: the docs site (Docusaurus, with TypeDoc reading `src/index.ts`). `scripts/`: the build's import fixers.
 
 ## String Union Types
