@@ -43,9 +43,15 @@ export const ImageReadResultSchema = z.object({
     byteLength: z.number().int().positive().max(IMAGE_READ_MAX_BYTES),
 })
 export type ImageReadResult = z.infer<typeof ImageReadResultSchema>
+export const TextReadResultSchema = z.object({
+    text: z.string(),
+    byteLength: z.number().int().nonnegative(),
+    truncated: z.boolean(),
+})
+export type TextReadResult = z.infer<typeof TextReadResultSchema>
 
 /**
- * Client for uploading attachments and reading thread and conversation images.
+ * Client for uploading attachments and reading thread and conversation images and text files.
  *
  * Attachments are uploaded independently, then referenced by passing the returned
  * {@link Attachment} into the `attachments` array of `comments.createComment`,
@@ -91,6 +97,53 @@ export class AttachmentsClient extends BaseClient {
             customFetch: this.customFetch,
         })
         return ImageReadResultSchema.parse(response.data)
+    }
+
+    /**
+     * Read the start of one text file attached in a thread, under the caller's content scope.
+     *
+     * The API returns at most 128 KiB of text and refuses a file that is not UTF-8 text.
+     *
+     * @param uploadId - The upload ID of the file.
+     * @param threadId - The thread the file was attached in.
+     * @returns The text, its size in bytes, and whether the file was longer than what was returned.
+     */
+    async readText(uploadId: string, threadId: string): Promise<TextReadResult> {
+        const id = resolveReferenceId(uploadId, 'uploadId')
+        const checkedThreadId = resolveReferenceId(threadId, 'threadId')
+        const response = await request<unknown>({
+            httpMethod: 'GET',
+            baseUri: this.getBaseUri(),
+            relativePath: `${ENDPOINT_FILES}/text/${checkedThreadId}/${id}`,
+            apiToken: this.apiToken,
+            headers: this.headers,
+            customFetch: this.customFetch,
+        })
+        return TextReadResultSchema.parse(response.data)
+    }
+
+    /**
+     * Read the start of one text file sent in a conversation, under the caller's messages scope.
+     *
+     * The caller must be a member of the conversation, and the upload must belong to it.
+     * The API returns at most 128 KiB of text and refuses a file that is not UTF-8 text.
+     *
+     * @param uploadId - The upload ID of the file.
+     * @param conversationId - The conversation the file was sent in.
+     * @returns The text, its size in bytes, and whether the file was longer than what was returned.
+     */
+    async readConversationText(uploadId: string, conversationId: string): Promise<TextReadResult> {
+        const id = resolveReferenceId(uploadId, 'uploadId')
+        const checkedConversationId = resolveReferenceId(conversationId, 'conversationId')
+        const response = await request<unknown>({
+            httpMethod: 'GET',
+            baseUri: this.getBaseUri(),
+            relativePath: `${ENDPOINT_FILES}/conversation_text/${checkedConversationId}/${id}`,
+            apiToken: this.apiToken,
+            headers: this.headers,
+            customFetch: this.customFetch,
+        })
+        return TextReadResultSchema.parse(response.data)
     }
 
     /**
