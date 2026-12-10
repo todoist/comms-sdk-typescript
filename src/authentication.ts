@@ -265,11 +265,11 @@ export async function getAuthToken(
     })
 
     if (!isSuccess(response) || !response.data?.accessToken) {
-        throw new CommsRequestError(
-            'Authentication token exchange failed.',
-            response.status,
-            response.data,
-        )
+        throw new CommsRequestError('Authentication token exchange failed.', {
+            httpStatusCode: response.status,
+            responseData: response.data,
+            headers: new Headers(response.headers),
+        })
     }
 
     return response.data
@@ -314,11 +314,11 @@ export async function refreshAuthToken(
     })
 
     if (!isSuccess(response) || !response.data?.accessToken) {
-        throw new CommsRequestError(
-            'Authentication token refresh failed.',
-            response.status,
-            response.data,
-        )
+        throw new CommsRequestError('Authentication token refresh failed.', {
+            httpStatusCode: response.status,
+            responseData: response.data,
+            headers: new Headers(response.headers),
+        })
     }
 
     return response.data
@@ -377,11 +377,11 @@ export async function registerClient(
     })
 
     if (!isSuccess(response) || !response.data?.clientId) {
-        throw new CommsRequestError(
-            'Dynamic client registration failed.',
-            response.status,
-            response.data,
-        )
+        throw new CommsRequestError('Dynamic client registration failed.', {
+            httpStatusCode: response.status,
+            responseData: response.data,
+            headers: new Headers(response.headers),
+        })
     }
 
     const { clientIdIssuedAt, clientSecretExpiresAt, scope, ...rest } = response.data

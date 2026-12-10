@@ -1,3 +1,4 @@
+import { ApiRequestError } from '@todoist/sdk-core'
 import {
     CommsRequestError,
     getCommsErrorCode,
@@ -8,8 +9,61 @@ import {
 } from './errors'
 
 function requestError(status: number, body?: unknown): CommsRequestError {
-    return new CommsRequestError('request failed', status, body)
+    return new CommsRequestError('request failed', { httpStatusCode: status, responseData: body })
 }
+
+describe('CommsRequestError', () => {
+    it('is an ApiRequestError that reads its ids and retry delay from the headers', () => {
+        const cause = new Error('upstream')
+        const error = new CommsRequestError('Request failed with status 429', {
+            httpStatusCode: 429,
+            responseData: { error_code: 5 },
+            headers: new Headers({ 'X-Request-Id': 'req-1', 'Retry-After': '2' }),
+            cause,
+        })
+
+        expect(error).toBeInstanceOf(ApiRequestError)
+        expect(error.name).toBe('CommsRequestError')
+        expect(error.message).toBe('Request failed with status 429')
+        expect(error.httpStatusCode).toBe(429)
+        expect(error.responseData).toEqual({ error_code: 5 })
+        expect(error.requestId).toBe('req-1')
+        expect(error.retryAfterMs).toBe(2000)
+        expect(error.isRateLimitError()).toBe(true)
+        expect(error.cause).toBe(cause)
+    })
+
+    it('keeps its status and body writable, as they were before it extended ApiRequestError', () => {
+        const error = new CommsRequestError('Request failed with status 404', {
+            httpStatusCode: 404,
+        })
+
+        error.httpStatusCode = 410
+        error.responseData = { error_code: 1 }
+
+        expect(error.httpStatusCode).toBe(410)
+        expect(error.responseData).toEqual({ error_code: 1 })
+    })
+
+    it('takes a null status in the deprecated form as no status', () => {
+        const error = new CommsRequestError('request failed', null as unknown as number, {
+            error_code: 1,
+        })
+
+        expect(error.httpStatusCode).toBeUndefined()
+        expect(error.responseData).toEqual({ error_code: 1 })
+    })
+
+    it('still takes the status, body and cause as arguments', () => {
+        const cause = new Error('upstream')
+        const error = new CommsRequestError('Forbidden', 403, { error_code: 1 }, { cause })
+
+        expect(error.httpStatusCode).toBe(403)
+        expect(error.responseData).toEqual({ error_code: 1 })
+        expect(error.cause).toBe(cause)
+        expect(error.isAuthenticationError()).toBe(true)
+    })
+})
 
 describe('isNotFound', () => {
     it('is true for a 404', () => {

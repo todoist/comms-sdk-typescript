@@ -26,11 +26,19 @@ describe('migration', () => {
         })
 
         it('should throw when the response is missing new_url', async () => {
-            server.use(http.post(MIGRATION_URL, async () => HttpResponse.json({})))
+            server.use(
+                http.post(MIGRATION_URL, async () =>
+                    HttpResponse.json({}, { headers: { 'X-Request-Id': 'req-migrate' } }),
+                ),
+            )
 
             await expect(
                 fetchNewCommsUrl({ oldUrl: OLD_URL, twistToken: TWIST_TOKEN }),
-            ).rejects.toThrow('Migration response did not contain a new URL.')
+            ).rejects.toMatchObject({
+                message: 'Migration response did not contain a new URL.',
+                httpStatusCode: 200,
+                requestId: 'req-migrate',
+            })
         })
 
         it.each([
