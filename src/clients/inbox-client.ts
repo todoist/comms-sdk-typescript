@@ -46,13 +46,18 @@ export class InboxClient extends BaseClient {
      *   newerThan: new Date('2024-01-01'),
      * })
      *
-     * // Next page: threads last updated at or before the oldest one seen,
-     * // without the ones already returned
-     * const oldest = inbox[inbox.length - 1]
+     * // Next page: threads last updated at or before the oldest one seen. The
+     * // bound is inclusive and in whole seconds, so leave out every thread
+     * // already seen (on any page) that was last updated in that second.
+     * const seen = [...inbox]
+     * const second = (date: Date) => Math.floor(date.getTime() / 1000)
+     * const oldest = seen[seen.length - 1].lastUpdated
      * const nextPage = await api.inbox.getInbox({
      *   workspaceId: 123,
-     *   olderThan: oldest.lastUpdated,
-     *   excludeThreadIds: inbox.map((thread) => thread.id),
+     *   olderThan: oldest,
+     *   excludeThreadIds: seen
+     *     .filter((thread) => second(thread.lastUpdated) === second(oldest))
+     *     .map((thread) => thread.id),
      * })
      *
      * // Include archived (done) items alongside active ones

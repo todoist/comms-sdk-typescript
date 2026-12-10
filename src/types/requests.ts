@@ -275,8 +275,10 @@ export type GetInboxArgs = {
     workspaceId: number
     newerThan?: Date
     /**
-     * Threads last updated at or before this time. To page, pass the oldest
-     * `lastUpdated` of the previous page, and its threads in `excludeThreadIds`.
+     * Threads last updated at or before this time, to the second. To page, pass
+     * the oldest `lastUpdated` seen so far, and in `excludeThreadIds` every
+     * thread already returned that was last updated in that same second, from
+     * any earlier page, not only the last one.
      */
     olderThan?: Date
     limit?: number
