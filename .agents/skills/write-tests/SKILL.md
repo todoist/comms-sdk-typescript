@@ -10,7 +10,7 @@ description: Writes or changes tests in this repository to its quality bar, with
 - Next to the code: `src/clients/channels-client.ts` → `src/clients/channels-client.test.ts`. Vitest, globals on.
 - Client tests go through the public API: `new CommsApi(TEST_API_TOKEN)`, then a method such as `api.channels.createChannel(...)`. MSW answers the request: `server.use(http.post(url, handler))`, with the URL built from `TEST_API_BASE_URL` and a handler that can read the request and return the payload. Handlers reset after each test.
 - `src/testUtils/msw-setup.ts` runs before every test file. It starts MSW and moves the transport onto the global `fetch`, which MSW intercepts.
-- Transport tests (`src/transport/`) test the real undici: `src/transport/http-dispatcher.test.ts` and `src/transport/fetch-with-retry.test.ts` opt out of that seam with `vi.unmock('./http-dispatcher')`, and `src/transport/http-client.test.ts` stubs the global `fetch`.
+- Transport tests (`src/transport/`): `src/transport/real-transport.test.ts` and `src/utils/multipart-upload.test.ts` drive the real undici against a local server, opting out of that seam with `useRealTransport()` from `src/testUtils/msw-setup.ts`; `src/transport/fetch-with-retry.test.ts` and `src/transport/http-client.test.ts` stub the global `fetch`.
 - `src/custom-fetch-simple.test.ts` covers the `customFetch` option with a stub that answers per request.
 - Agent tooling tests live in `.agents/scripts/` and run copies of the tools in throwaway repos (`.agents/scripts/lib/test-repo.ts`).
 
