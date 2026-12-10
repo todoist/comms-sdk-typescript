@@ -41,25 +41,26 @@ export class InboxClient extends BaseClient {
      *
      * @example
      * ```typescript
-     * const inbox = await api.inbox.getInbox({
-     *   workspaceId: 123,
-     *   newerThan: new Date('2024-01-01'),
-     * })
+     * const query = { workspaceId: 123, newerThan: new Date('2024-01-01') }
+     * const inbox = await api.inbox.getInbox(query)
      *
-     * // Next page: threads last updated at or before the oldest one seen. The
-     * // bound is inclusive and in whole seconds, so leave out every thread
-     * // already seen (on any page) that was last updated in that second.
-     * const seen = [...inbox]
+     * // Every page after it: threads last updated at or before the oldest one
+     * // seen. The bound is inclusive and in whole seconds, so leave out every
+     * // thread already seen (on any page) that was last updated in that second.
      * const second = (date: Date) => Math.floor(date.getTime() / 1000)
-     * const oldest = seen.at(-1)?.lastUpdated
-     * if (oldest) {
-     *   const nextPage = await api.inbox.getInbox({
-     *     workspaceId: 123,
+     * const seen = [...inbox]
+     * for (;;) {
+     *   const oldest = seen.at(-1)?.lastUpdated
+     *   if (!oldest) break
+     *   const page = await api.inbox.getInbox({
+     *     ...query,
      *     olderThan: oldest,
      *     excludeThreadIds: seen
      *       .filter((thread) => second(thread.lastUpdated) === second(oldest))
      *       .map((thread) => thread.id),
      *   })
+     *   if (page.length === 0) break
+     *   seen.push(...page)
      * }
      *
      * // Include archived (done) items alongside active ones
