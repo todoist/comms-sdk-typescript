@@ -1,3 +1,5 @@
+import { NetworkError } from '@todoist/sdk-core'
+import { CommsRequestError } from '../types/errors'
 import type { CustomFetchResponse } from '../types/http'
 import { fetchWithRetry } from './fetch-with-retry'
 
@@ -204,13 +206,87 @@ describe('fetchWithRetry transport failures', () => {
         )
     })
 
-    it('keeps the original error as the cause', async () => {
+    it("keeps sdk-core's NetworkError as the cause, and the original error under it", async () => {
         const transportError = createFetchFailure(new Error('read ECONNRESET'))
         mockFetch.mockRejectedValue(transportError)
 
+        const error = await fetchWithRetry(
+            'https://api.test.com/users',
+            { method: 'GET' },
+            0,
+        ).catch((caught: unknown) => caught)
+
+        expect(error).toBeInstanceOf(CommsRequestError)
+        const cause = (error as CommsRequestError).cause
+        expect(cause).toBeInstanceOf(NetworkError)
+        expect(cause).toMatchObject({ attempts: 1, timedOut: false, cause: transportError })
+    })
+
+    it('does not retry an error that is not a failed connection', async () => {
+        const invalid = new TypeError('Invalid URL')
+        mockFetch.mockRejectedValue(invalid)
+
+        const error = await fetchWithRetry(
+            'https://api.test.com/users',
+            { method: 'GET' },
+            3,
+        ).catch((caught: unknown) => caught)
+
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+        expect(error).toBeInstanceOf(CommsRequestError)
+        expect(error).toMatchObject({ message: 'Invalid URL', cause: invalid })
+    })
+
+    it('passes on a CommsRequestError a customFetch rejects with, as it is', async () => {
+        const fromCaller = new CommsRequestError('Request failed with status 404', {
+            httpStatusCode: 404,
+            responseData: { error_code: 404 },
+        })
+        const customFetch = vi.fn().mockRejectedValue(fromCaller)
+
+        const error = await fetchWithRetry(
+            'https://api.test.com/users',
+            { method: 'GET' },
+            3,
+            customFetch,
+        ).catch((caught: unknown) => caught)
+
+        expect(customFetch).toHaveBeenCalledTimes(1)
+        expect(error).toBe(fromCaller)
+    })
+
+    it('sends a write without a request id once, since it may already have been applied', async () => {
+        mockFetch.mockRejectedValue(new TypeError('fetch failed'))
+
         await expect(
-            fetchWithRetry('https://api.test.com/users', { method: 'GET' }, 0),
-        ).rejects.toMatchObject({ cause: transportError })
+            fetchWithRetry('https://api.test.com/threads/add', { method: 'POST', body: '{}' }, 3),
+        ).rejects.toThrow(/^fetch failed$/)
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not retry a successful response whose body stops arriving', async () => {
+        const dropped = Object.assign(new TypeError('terminated'), {
+            cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }),
+        })
+        const body = new ReadableStream({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode('{"results":['))
+                controller.error(dropped)
+            },
+        })
+        mockFetch.mockResolvedValueOnce(
+            new Response(body, { status: 200, headers: { 'X-Request-Id': 'req-1' } }),
+        )
+
+        const error = await fetchWithRetry(
+            'https://api.test.com/users',
+            { method: 'GET' },
+            3,
+        ).catch((caught: unknown) => caught)
+
+        expect(mockFetch).toHaveBeenCalledTimes(1)
+        expect(error).toBeInstanceOf(CommsRequestError)
+        expect(error).toMatchObject({ message: 'terminated', requestId: 'req-1', cause: dropped })
     })
 
     it('unwraps the first address of an aggregated connect failure', async () => {
