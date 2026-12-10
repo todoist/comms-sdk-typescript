@@ -131,8 +131,8 @@ describe('Custom Fetch Core Functionality', () => {
             const { getAuthToken } = await import('./authentication')
 
             const mockTokenResponse = {
-                accessToken: 'test-access-token',
-                tokenType: 'Bearer',
+                access_token: 'test-access-token',
+                token_type: 'Bearer',
             }
 
             const mockCustomFetch = vi.fn().mockResolvedValue({
@@ -162,7 +162,7 @@ describe('Custom Fetch Core Functionality', () => {
                 }),
             )
 
-            expect(result).toEqual(mockTokenResponse)
+            expect(result).toEqual({ accessToken: 'test-access-token', tokenType: 'Bearer' })
         })
     })
 })
