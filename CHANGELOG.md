@@ -1,9 +1,3 @@
-## [7.2.0](https://github.com/todoist/comms-sdk-typescript/compare/v7.1.0...v7.2.0) (2026-12-10)
-
-### Features
-
-* **attachments:** read the text of a thread or conversation upload ([#190](https://github.com/todoist/comms-sdk-typescript/issues/190)) ([d983534](https://github.com/todoist/comms-sdk-typescript/commit/d98353428ef2974ee76d2c3e6b7a3b847c747af2))
-
 ## [7.1.0](https://github.com/todoist/comms-sdk-typescript/compare/v7.0.0...v7.1.0) (2026-12-10)
 
 ### Features
