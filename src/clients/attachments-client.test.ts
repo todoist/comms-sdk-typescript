@@ -348,7 +348,7 @@ describe('AttachmentsClient', () => {
                 // @ts-expect-error — the discriminated union requires `fileName` for raw
                 // bytes at compile time; this asserts the runtime guard still fires.
                 client.upload({ workspaceId: mockWorkspace.id, file: Buffer.from('x') }),
-            ).rejects.toThrow('fileName is required when uploading raw bytes')
+            ).rejects.toThrow('fileName is required when uploading bytes or a stream')
         })
 
         it('rejects an invalid attachmentId before sending the request', async () => {
