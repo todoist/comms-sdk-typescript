@@ -14,7 +14,7 @@ import {
 // for `getInbox`, body for `archiveAll`) need explicit coverage.
 
 describe('InboxClient — wire serialization', () => {
-    it('getInbox sends workspace_id / newer_than_ts / older_than_ts on the URL', async () => {
+    async function captureInboxParams(args: Parameters<CommsApi['inbox']['getInbox']>[0]) {
         const capturedUrls: URL[] = []
         server.use(
             http.get(`${BASE}/inbox/get`, ({ request }) => {
@@ -24,7 +24,14 @@ describe('InboxClient — wire serialization', () => {
         )
 
         const api = new CommsApi(TEST_API_TOKEN)
-        await api.inbox.getInbox({
+        await api.inbox.getInbox(args)
+
+        expect(capturedUrls).toHaveLength(1)
+        return (capturedUrls[0] as URL).searchParams
+    }
+
+    it('getInbox sends workspace_id / newer_than_ts / older_than_ts on the URL', async () => {
+        const params = await captureInboxParams({
             workspaceId: 1,
             newerThan: new Date('2026-01-01T00:00:00Z'),
             olderThan: new Date('2026-02-01T00:00:00Z'),
@@ -32,8 +39,6 @@ describe('InboxClient — wire serialization', () => {
             archiveFilter: 'all',
         })
 
-        expect(capturedUrls).toHaveLength(1)
-        const params = (capturedUrls[0] as URL).searchParams
         expect(params.get('workspace_id')).toBe('1')
         expect(params.get('newer_than_ts')).toBe(
             String(Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000)),
@@ -43,6 +48,35 @@ describe('InboxClient — wire serialization', () => {
         )
         expect(params.get('limit')).toBe('25')
         expect(params.get('archive_filter')).toBe('all')
+    })
+
+    it('getInbox sends the paging and filter params the API accepts', async () => {
+        const otherThreadId = 'CQ7yksHFbYFrSPVTaHVCu'
+
+        const params = await captureInboxParams({
+            workspaceId: 1,
+            excludeThreadIds: [TEST_THREAD_ID, otherThreadId],
+            onlyUnread: true,
+            onlyDirectMentions: false,
+        })
+
+        expect(params.getAll('exclude_thread_ids')).toEqual([
+            `["${TEST_THREAD_ID}","${otherThreadId}"]`,
+        ])
+        expect(params.get('only_unread')).toBe('true')
+        expect(params.get('only_direct_mentions')).toBe('false')
+    })
+
+    it('getInbox leaves the filters out when they are not set', async () => {
+        const params = await captureInboxParams({ workspaceId: 1 })
+
+        expect([...params.keys()]).toEqual(['workspace_id'])
+    })
+
+    it('getInbox leaves out an empty excludeThreadIds', async () => {
+        const params = await captureInboxParams({ workspaceId: 1, excludeThreadIds: [] })
+
+        expect([...params.keys()]).toEqual(['workspace_id'])
     })
 
     it('exposes pinned_ts as pinnedDate without rewriting pinned', async () => {
