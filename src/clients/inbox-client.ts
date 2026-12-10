@@ -51,14 +51,16 @@ export class InboxClient extends BaseClient {
      * // already seen (on any page) that was last updated in that second.
      * const seen = [...inbox]
      * const second = (date: Date) => Math.floor(date.getTime() / 1000)
-     * const oldest = seen[seen.length - 1].lastUpdated
-     * const nextPage = await api.inbox.getInbox({
-     *   workspaceId: 123,
-     *   olderThan: oldest,
-     *   excludeThreadIds: seen
-     *     .filter((thread) => second(thread.lastUpdated) === second(oldest))
-     *     .map((thread) => thread.id),
-     * })
+     * const oldest = seen.at(-1)?.lastUpdated
+     * if (oldest) {
+     *   const nextPage = await api.inbox.getInbox({
+     *     workspaceId: 123,
+     *     olderThan: oldest,
+     *     excludeThreadIds: seen
+     *       .filter((thread) => second(thread.lastUpdated) === second(oldest))
+     *       .map((thread) => thread.id),
+     *   })
+     * }
      *
      * // Include archived (done) items alongside active ones
      * const allInbox = await api.inbox.getInbox({
