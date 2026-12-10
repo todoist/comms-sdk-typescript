@@ -1,37 +1,9 @@
-import {
-    fromCustomFetch,
-    getDefaultFetch,
-    withRetry,
-    withTimeout,
-    type Fetch,
-    type FetchResponse,
-} from '@todoist/sdk-core'
+import { withRetry, withTimeout, type FetchResponse } from '@todoist/sdk-core'
 import { CommsRequestError } from '../types/errors'
 import type { CustomFetch, HttpResponse } from '../types/http'
 import { camelCaseKeys } from '../utils/case-conversion'
 import { transformTimestamps } from '../utils/timestamp-conversion'
-
-/**
- * The fetch requests go through when the client has no `customFetch`:
- * sdk-core's default. On Node it is undici's own `fetch`, which offers HTTP/2,
- * honours the `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables
- * and decodes compressed bodies. Elsewhere it is the global `fetch`. Idle
- * connections stay open for the next request until `CommsApi.close()`.
- */
-const defaultFetch = getDefaultFetch()
-
-/** The fetch a request goes through: the client's `customFetch`, or the default one. */
-function resolveFetch(customFetch: CustomFetch | undefined): Fetch {
-    return customFetch ? fromCustomFetch(customFetch) : defaultFetch
-}
-
-function headersToObject(headers: Headers): Record<string, string> {
-    const result: Record<string, string> = {}
-    headers.forEach((value, key) => {
-        result[key] = value
-    })
-    return result
-}
+import { headersToObject, resolveFetch } from './fetch'
 
 /**
  * Sends a request, retrying it when it gets no response: a connection that
