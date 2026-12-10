@@ -1,3 +1,9 @@
+## [7.1.0](https://github.com/todoist/comms-sdk-typescript/compare/v7.0.0...v7.1.0) (2026-12-10)
+
+### Features
+
+* **inbox:** page and filter getInbox the way the API does ([#191](https://github.com/todoist/comms-sdk-typescript/issues/191)) ([36bf45a](https://github.com/todoist/comms-sdk-typescript/commit/36bf45afa693b12f08aae5285fe946a2c3675bb1))
+
 ## [7.0.0](https://github.com/todoist/comms-sdk-typescript/compare/v6.3.1...v7.0.0) (2026-12-08)
 
 ### ⚠ BREAKING CHANGES
