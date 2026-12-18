@@ -1,5 +1,6 @@
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { ArgumentError } from '@todoist/sdk-core'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { uploadMultipartFile } from './multipart-upload'
 
@@ -89,7 +90,7 @@ describe('uploadMultipartFile over the real transport', () => {
         const result = await upload()
 
         expect(result).toEqual({ id: 'attachment-1' })
-        expect(received?.contentType).toMatch(/^multipart\/form-data; boundary=----comms-sdk-/)
+        expect(received?.contentType).toMatch(/^multipart\/form-data; boundary=./)
 
         const body = received?.body ?? ''
         // The failure this guards: undici's `fetch` does not recognise a global
@@ -193,8 +194,14 @@ describe('uploadMultipartFile over the real transport', () => {
     })
 
     test('requires a file name for raw bytes', async () => {
-        await expect(
-            upload({ file: new Uint8Array([1, 2, 3]), fileName: undefined }),
-        ).rejects.toThrow('fileName is required when uploading raw bytes')
+        const error = await upload({ file: new Uint8Array([1, 2, 3]), fileName: undefined }).catch(
+            (caught: unknown) => caught,
+        )
+
+        expect(error).toBeInstanceOf(ArgumentError)
+        expect(error).toMatchObject({
+            message: 'fileName is required when uploading bytes or a stream',
+        })
+        expect(received).toBeUndefined()
     })
 })

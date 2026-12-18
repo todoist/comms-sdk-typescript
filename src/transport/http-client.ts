@@ -3,6 +3,7 @@ import {
     type ApiRequestError,
     type Fetch,
     type FetchResponse,
+    type MultipartBody,
 } from '@todoist/sdk-core'
 import { CommsRequestError } from '../types/errors'
 import type { CustomFetch, CustomHeaders, HttpMethod, HttpResponse } from '../types/http'
@@ -31,12 +32,16 @@ export type RequestArgs = {
      * comma-separated value.
      */
     payload?: Record<string, unknown>
+    /** A `multipart/form-data` body, sent as it is in place of `payload`. */
+    body?: MultipartBody
     requestId?: string
     headers?: CustomHeaders
     customFetch?: CustomFetch
     formEncoded?: boolean
     /** Resolve on a 2xx response without reading its body. Error responses are still read. */
     ignoreResponseBody?: boolean
+    /** How many times to retry a request that got no response. Defaults to sdk-core's 3. */
+    maxRetries?: number
 }
 
 /** sdk-core's error for a request, as the {@link CommsRequestError} callers get. */
@@ -75,8 +80,8 @@ function toCallerError(error: unknown, answeredWith: Headers | undefined): Comms
  * Sends a request through sdk-core's API client: the bearer token, an
  * `X-Request-Id` generated for a write unless the caller gave one, the payload
  * in snake_case as a JSON or form body or, for a `GET`, as query parameters, a
- * 30 second timeout per attempt and sdk-core's retries. Resolves with the body
- * in camelCase, its timestamps as `Date`s.
+ * multipart `body` as it is, a 30 second timeout per attempt and sdk-core's
+ * retries. Resolves with the body in camelCase, its timestamps as `Date`s.
  *
  * Every failure rejects with a {@link CommsRequestError}: an error status with
  * its status, body (as the API sent it) and headers, and a request that got no
@@ -89,11 +94,13 @@ export async function request<T>(args: RequestArgs): Promise<HttpResponse<T>> {
         relativePath,
         apiToken,
         payload,
+        body,
         requestId,
         headers,
         customFetch,
         formEncoded,
         ignoreResponseBody,
+        maxRetries,
     } = args
 
     // The headers of the response once one arrives, so that a failure after
@@ -111,6 +118,7 @@ export async function request<T>(args: RequestArgs): Promise<HttpResponse<T>> {
         token: apiToken || undefined,
         fetch: fetchNotingHeaders,
         timeout: REQUEST_TIMEOUT_MS,
+        retry: maxRetries === undefined ? undefined : { retries: maxRetries },
         keyCase: 'snake_case',
         arrayFormat: 'comma',
         headers,
@@ -123,7 +131,7 @@ export async function request<T>(args: RequestArgs): Promise<HttpResponse<T>> {
             method: httpMethod,
             path: relativePath,
             query: httpMethod === 'GET' ? payload : undefined,
-            body: httpMethod === 'GET' ? undefined : payload,
+            body: httpMethod === 'GET' ? undefined : (body ?? payload),
             bodyType: formEncoded ? 'form' : 'json',
             requestId: requestId || undefined,
             ignoreResponseBody,
