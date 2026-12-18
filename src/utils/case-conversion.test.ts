@@ -134,4 +134,23 @@ describe('caseConversion', () => {
             expect(snakeCaseKeys(null)).toBe(null)
         })
     })
+
+    describe('what is not converted', () => {
+        it('should keep a non-ASCII key, such as an emoji in a reactions map', () => {
+            const reactions = { 'Ⓜ️': [1], '👍': [2] }
+
+            expect(camelCaseKeys({ reactions })).toEqual({ reactions: { 'Ⓜ️': [1], '👍': [2] } })
+            expect(snakeCaseKeys({ reactions })).toEqual({ reactions: { 'Ⓜ️': [1], '👍': [2] } })
+        })
+
+        it('should send a Date or Blob in a request as it is, rather than walking its keys', () => {
+            const activeUntil = new Date('2026-12-07T12:00:00Z')
+            const file = new Blob(['hello'])
+
+            const converted = snakeCaseKeys({ activeUntil, file }) as Record<string, unknown>
+
+            expect(converted.active_until).toBe(activeUntil)
+            expect(converted.file).toBe(file)
+        })
+    })
 })
