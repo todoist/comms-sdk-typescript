@@ -123,7 +123,7 @@ getAuthToken(
         code: string
         redirectUri?: string
     },
-    baseUrl?: string,
+    options?: AuthOptions,
 ): Promise<{
     accessToken: string
     tokenType: string
@@ -160,8 +160,17 @@ revokeAuthToken(
         clientSecret: string
         accessToken: string
     },
-    baseUrl?: string,
+    options?: AuthOptions,
 ): Promise<boolean>
+```
+
+`getAuthToken` and `revokeAuthToken` take an optional `AuthOptions` object as their second argument:
+
+```typescript
+type AuthOptions = {
+    baseUrl?: string // Authorization server origin, defaults to https://todoist.com
+    customFetch?: CustomFetch // Fetch implementation to use instead of the global fetch
+}
 ```
 
 ## Available Scopes
@@ -285,9 +294,11 @@ The SDK exports these types for OAuth operations:
 ```typescript
 import type {
     CommsScope,
+    AuthOptions,
     AuthTokenRequestArgs,
     AuthTokenResponse,
     RevokeAuthTokenRequestArgs,
+    CustomFetch,
 } from '@todoist/comms-sdk'
 ```
 
