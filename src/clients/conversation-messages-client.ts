@@ -91,6 +91,8 @@ export class ConversationMessagesClient extends BaseClient {
      * @param args.content - The message content.
      * @param args.attachments - Optional array of {@link Attachment} objects.
      * @param args.actions - Optional array of action objects.
+     * @param args.draftVersion - Optional version of the poster's draft for this
+     *   conversation. The post discards it if still at that version.
      * @returns The created message object.
      *
      * @example
@@ -112,6 +114,7 @@ export class ConversationMessagesClient extends BaseClient {
         if (args.directMentions) params.directMentions = args.directMentions
         if (args.directGroupMentions) params.directGroupMentions = args.directGroupMentions
         if (args.notify !== undefined) params.notify = args.notify
+        if (args.draftVersion !== undefined) params.draftVersion = args.draftVersion
 
         return this.simple('POST', 'add', params, this.messageSchema)
     }

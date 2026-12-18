@@ -94,3 +94,54 @@ export function isConflict(error: unknown): boolean {
 export function isMalformedId(error: unknown): boolean {
     return isConflict(error) && getCommsErrorCode(error) === 217
 }
+
+/**
+ * The API's code for a draft write based on a version that is no longer the
+ * stored one. Nothing was written.
+ */
+export const DRAFT_CONFLICT_ERROR_CODE = 230
+
+/**
+ * True when a draft write failed with a 409 because the stored draft is not
+ * at the `baseVersion` sent: it was saved, posted or discarded somewhere else,
+ * or a create (`baseVersion: 0`) found a live draft already there. Nothing was
+ * written. {@link getDraftConflict} tells what is stored now.
+ */
+export function isDraftConflict(error: unknown): boolean {
+    return isConflict(error) && getCommsErrorCode(error) === DRAFT_CONFLICT_ERROR_CODE
+}
+
+/** What a draft conflict reports about the stored draft. */
+export type DraftConflict = {
+    /** The stored version. Write again with it as `baseVersion` to replace it. */
+    version: number
+    /** `true` when the draft was posted or discarded, so nothing live is stored. */
+    deleted: boolean
+}
+
+/**
+ * The stored draft's state from a {@link isDraftConflict} error, so the caller
+ * knows it without a fetch.
+ *
+ * @returns The state, or `null` when the error is not a draft conflict or
+ *   carried no state.
+ *
+ * @example
+ * ```typescript
+ * try {
+ *     await api.drafts.updateDraft({ ...target, baseVersion: 0, content })
+ * } catch (error) {
+ *     const conflict = getDraftConflict(error)
+ *     if (conflict === null) throw error
+ *     // The user already has a draft here, at conflict.version.
+ * }
+ * ```
+ */
+export function getDraftConflict(error: unknown): DraftConflict | null {
+    if (!isDraftConflict(error)) return null
+    const extra = getResponseField(error, 'error_extra')
+    if (typeof extra !== 'object' || extra === null) return null
+    const { version, deleted } = extra as Record<string, unknown>
+    if (typeof version !== 'number' || typeof deleted !== 'boolean') return null
+    return { version, deleted }
+}

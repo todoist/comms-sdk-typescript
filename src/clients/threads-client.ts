@@ -123,6 +123,9 @@ export class ThreadsClient extends BaseClient {
      *   brand-new thread has no interactions yet, so the backend discards
      *   `'thread'` at create time. It is only meaningful on replies (`createComment`).
      * @param args.attachments - Optional array of {@link Attachment}s (from `attachments.upload`).
+     * @param args.draftVersion - Optional version of the poster's draft for this
+     *   thread (its `threadId` is this `id`). The post discards it if still at
+     *   that version.
      * @returns The created thread object.
      *
      * @example

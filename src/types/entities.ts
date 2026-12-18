@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { getFullCommsURL } from '../utils/url-helpers'
-import { CHANNEL_ICON_NAMES, USER_TYPES } from './enums'
+import { CHANNEL_ICON_NAMES, GROUP_ID_MARKERS, USER_TYPES } from './enums'
 
 // EVERYONE / EVERYONE_IN_THREAD / GROUP_ID_MARKERS / GroupId / GroupIdMarker
 // are defined in `./enums` (re-exported through `./index`) to keep this
@@ -659,3 +659,94 @@ export type SearchConversationResponse = {
 
 // Reactions.
 export type ReactionObject = Record<string, number[]> | null
+
+// Drafts.
+
+/**
+ * What an unsent draft becomes once it is posted: a new `thread` in a
+ * channel, a `comment` (a reply) on a thread, or a `message` in a
+ * conversation.
+ */
+export const DRAFT_KINDS = ['thread', 'comment', 'message'] as const
+export type DraftKind = (typeof DRAFT_KINDS)[number]
+
+/**
+ * One of the current user's unsent drafts. Drafts are private to their
+ * author. A draft has no id of its own: its `kind` and target address it, and
+ * the user has at most one draft per target.
+ *
+ * - `thread`: `threadId` is the id the thread gets when it is posted, and
+ *   `channelId` is set.
+ * - `comment`: `threadId` is the thread replied to, and `channelId` is set.
+ * - `message`: `conversationId` is set.
+ *
+ * `version` goes up by one with every save and discard. Send it back as
+ * `baseVersion` on the next write, and as `draftVersion` when posting it.
+ */
+export const DraftSchema = z.object({
+    workspaceId: z.number(),
+    kind: z.enum(DRAFT_KINDS),
+    threadId: z.string().nullable(),
+    channelId: z.string().nullable(),
+    conversationId: z.string().nullable(),
+    title: z.string().nullable(),
+    content: z.string(),
+    /** User IDs to notify, or one of `GROUP_ID_MARKERS` for a broadcast. */
+    recipients: z.union([z.array(z.number()), z.enum(GROUP_ID_MARKERS)]),
+    groups: z.array(z.string()),
+    directMentions: z.array(z.number()),
+    directGroupMentions: z.array(z.string()),
+    attachments: z.array(AttachmentSchema),
+    taskLinks: z.array(z.string()),
+    isClosingThread: z.boolean(),
+    madeToConclude: z.boolean(),
+    version: z.number().int(),
+    created: z.date(),
+    /** Changes on every write. */
+    updated: z.date(),
+    /** Changes only when the title, content, attachments or task links change. */
+    edited: z.date(),
+    /**
+     * Always `false` on a live draft. The API leaves it out; the SDK sets it,
+     * so a {@link SaveDraftResponse} can be told apart by `deleted`.
+     */
+    deleted: z.literal(false).default(false),
+})
+
+export type Draft = z.infer<typeof DraftSchema>
+
+/**
+ * What is left of a draft once it was discarded: its `kind`, target and
+ * `version`, with no text. Send `version` as `baseVersion` on the next write.
+ * `version` is `0` when no draft was ever stored on the target.
+ */
+export const DraftTombstoneSchema = z.object({
+    workspaceId: z.number(),
+    kind: z.enum(DRAFT_KINDS),
+    threadId: z.string().nullable(),
+    conversationId: z.string().nullable(),
+    version: z.number().int(),
+    deleted: z.literal(true),
+})
+
+export type DraftTombstone = z.infer<typeof DraftTombstoneSchema>
+
+/**
+ * The answer to a draft write: the stored draft (`deleted: false`), or the
+ * tombstone (`deleted: true`) when the write left it with no title, text,
+ * attachments or task links, so the API discarded it.
+ */
+export const SaveDraftResponseSchema = z.union([DraftTombstoneSchema, DraftSchema])
+
+export type SaveDraftResponse = z.infer<typeof SaveDraftResponseSchema>
+
+/**
+ * The answer to a draft discard: the tombstone's `version`, `0` when no draft
+ * was ever stored on the target. Send it as `baseVersion` on the next write.
+ */
+export const RemoveDraftResponseSchema = z.object({
+    version: z.number().int(),
+    deleted: z.literal(true),
+})
+
+export type RemoveDraftResponse = z.infer<typeof RemoveDraftResponseSchema>

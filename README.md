@@ -155,6 +155,50 @@ await api.hooks.unsubscribe({
 })
 ```
 
+### Drafts
+
+`api.drafts` reads and writes the current user's unsent drafts: new threads
+(`thread`), thread replies (`comment`) and conversation messages (`message`).
+Drafts are private to their author, and saving one notifies nobody. A draft
+has no id: its `kind` and target (`threadId` or `conversationId`) address it,
+one per target. The Comms apps edit the same drafts, so:
+
+- Send only the fields you mean to change. A default such as `[]` erases what
+  another app saved.
+- Every write sends `baseVersion`: `0` to create, or the `version` you last
+  read. A create over a live draft, or a write based on an old version, fails
+  with a 409 and writes nothing. When acting for the user, this means their
+  own draft is never replaced.
+
+```typescript
+import { CommsApi, getDraftConflict } from '@todoist/comms-sdk'
+
+const api = new CommsApi('YOUR_API_TOKEN')
+
+try {
+    const draft = await api.drafts.updateDraft({
+        workspaceId: 1,
+        kind: 'comment',
+        threadId: 'CQ7yksHFbYFrSPVTaHVCt',
+        baseVersion: 0,
+        content: 'Sounds good, I will look at it tomorrow.',
+    })
+    // An empty write discards the draft: `draft.deleted` is then true, and
+    // `draft.version` is the tombstone's version, the next `baseVersion`.
+} catch (error) {
+    const conflict = getDraftConflict(error)
+    if (conflict === null) throw error
+    // The user already has a draft on this thread (conflict.version), or it
+    // was posted or discarded (conflict.deleted). Nothing was written.
+}
+```
+
+To post a draft, pass its `version` as `draftVersion` to `createThread`,
+`createComment` or `createMessage`. The post discards the draft in the same
+transaction, if it is still at that version. Post a new-thread draft with its
+`threadId` as the thread's `id`. `api.drafts.removeDraft({ workspaceId, kind,
+threadId, baseVersion })` discards a draft without posting it.
+
 ### Short-lived processes (CLIs, scripts)
 
 On Node, the SDK keeps a connection pool alive across requests so HTTP/2
