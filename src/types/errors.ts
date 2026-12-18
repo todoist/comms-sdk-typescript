@@ -1,18 +1,58 @@
-import { CustomError } from 'ts-custom-error'
+import { ApiRequestError } from '@todoist/sdk-core'
 
-export class CommsRequestError extends CustomError {
-    public httpStatusCode?: number
-    public responseData?: unknown
+/** What a {@link CommsRequestError} carries besides its message. */
+export type CommsRequestErrorInit = {
+    /** The response's HTTP status. Absent when no response arrived. */
+    httpStatusCode?: number
+    /** The response body: parsed JSON, the raw text, or `undefined` when it was empty. */
+    responseData?: unknown
+    /**
+     * The response's headers, when the server answered: the error reads its
+     * `requestId` and `retryAfterMs` from them.
+     */
+    headers?: Headers
+    /** The failure this error reports, such as the connection error it wraps. */
+    cause?: unknown
+}
 
-    constructor(
+/**
+ * Every failure a Comms request reports: a connection that fails, or a non-2xx
+ * status. An `ApiRequestError` from `@todoist/sdk-core`, which also gives it
+ * `headers`, `requestId`, `retryAfterMs` (from a `Retry-After` header) and
+ * `cause`.
+ */
+export class CommsRequestError extends ApiRequestError {
+    // Writable, as they were before this class extended `ApiRequestError`,
+    // whose own are `readonly`.
+    declare public httpStatusCode?: number
+    declare public responseData?: unknown
+
+    public constructor(message: string, init?: CommsRequestErrorInit)
+    /** @deprecated Pass the status, body and cause in a {@link CommsRequestErrorInit}. */
+    public constructor(
         message: string,
         httpStatusCode?: number,
         responseData?: unknown,
         options?: ErrorOptions,
+    )
+    public constructor(
+        message: string,
+        initOrStatus?: CommsRequestErrorInit | number,
+        responseData?: unknown,
+        options?: ErrorOptions,
     ) {
-        super(message, options)
-        this.httpStatusCode = httpStatusCode
-        this.responseData = responseData
+        // `null` is an object too, and a JavaScript caller of the deprecated
+        // form may pass it for a missing status.
+        const init =
+            typeof initOrStatus === 'object' && initOrStatus !== null
+                ? initOrStatus
+                : {
+                      httpStatusCode: initOrStatus ?? undefined,
+                      responseData,
+                      cause: options?.cause,
+                  }
+        super(message, init)
+        this.name = 'CommsRequestError'
     }
 }
 

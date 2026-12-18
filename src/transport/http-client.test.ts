@@ -160,6 +160,38 @@ describe('httpClient', () => {
             )
         })
 
+        it('should send a form body with its content type, whatever the custom headers say', async () => {
+            mockFetch.mockResolvedValueOnce(
+                new Response(JSON.stringify({ id: 1 }), { status: 200 }),
+            )
+
+            await request({
+                httpMethod: 'POST',
+                baseUri: 'https://api.test.com',
+                relativePath: '/register',
+                apiToken: 'token',
+                payload: {
+                    redirectUris: ['https://a.test/cb', 'https://b.test/cb'],
+                    clientName: 'CLI',
+                },
+                headers: { 'content-type': 'application/json', 'Doist-Platform': 'cli' },
+                formEncoded: true,
+            })
+
+            expect(mockFetch).toHaveBeenCalledWith(
+                'https://api.test.com/register',
+                expect.objectContaining({
+                    method: 'POST',
+                    headers: {
+                        'Doist-Platform': 'cli',
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        Authorization: 'Bearer token',
+                    },
+                    body: 'redirect_uris=https%3A%2F%2Fa.test%2Fcb%2Chttps%3A%2F%2Fb.test%2Fcb&client_name=CLI',
+                }),
+            )
+        })
+
         it('should drop custom headers that match auth or request id in any case', async () => {
             const mockResponse = {
                 ok: true,
@@ -279,6 +311,31 @@ describe('httpClient', () => {
                     apiToken: 'token',
                 }),
             ).rejects.toThrow(CommsRequestError)
+        })
+
+        it('should put the response status, body and headers on the error', async () => {
+            mockFetch.mockResolvedValueOnce(
+                new Response(JSON.stringify({ error_code: 104, error_string: 'Too many' }), {
+                    status: 429,
+                    headers: { 'X-Request-Id': 'req-429', 'Retry-After': '3' },
+                }),
+            )
+
+            const error = await request({
+                httpMethod: 'GET',
+                baseUri: 'https://api.test.com',
+                relativePath: '/users',
+                apiToken: 'token',
+            }).catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(CommsRequestError)
+            expect(error).toMatchObject({
+                message: 'Request failed with status 429',
+                httpStatusCode: 429,
+                responseData: { error_code: 104, error_string: 'Too many' },
+                requestId: 'req-429',
+                retryAfterMs: 3000,
+            })
         })
 
         it('should retry on network errors', async () => {
