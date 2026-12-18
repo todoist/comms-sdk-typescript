@@ -1,4 +1,10 @@
-import { buildHeaders, mergeHeaders, resolveCustomHeaders, serializeQuery } from '@todoist/sdk-core'
+import {
+    buildHeaders,
+    mergeHeaders,
+    resolveCustomHeaders,
+    resolveRequestId,
+    serializeQuery,
+} from '@todoist/sdk-core'
 import type {
     CustomFetch,
     CustomHeaders,
@@ -13,6 +19,15 @@ import { fetchWithRetry } from './fetch-with-retry'
 export function paramsSerializer(params: Record<string, unknown>): string {
     return serializeQuery(params, { arrayFormat: 'comma' })
 }
+
+/**
+ * The methods that get a generated `X-Request-Id`. The Comms API uses the id
+ * only to tie its logs to the request, but sdk-core retries a write that got
+ * no response only when it carries one, and the SDK has always retried writes:
+ * creates carry their own client-generated id, and the other writes set state
+ * rather than add to it.
+ */
+const WRITE_METHODS: HttpMethod[] = ['POST', 'PUT', 'PATCH']
 
 const JSON_CONTENT_TYPE = 'application/json'
 const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded'
@@ -68,8 +83,19 @@ export async function request<T>(args: RequestArgs): Promise<HttpResponse<T>> {
         ignoreResponseBody,
     } = args
 
-    const config = getRequestConfiguration(baseUri, apiToken, requestId, headers, formEncoded)
-    const url = new URL(relativePath, config.baseURL).toString()
+    const url = new URL(relativePath, baseUri).toString()
+    const config = getRequestConfiguration(
+        baseUri,
+        apiToken,
+        resolveRequestId({
+            method: httpMethod,
+            url,
+            requestId,
+            policy: { methods: WRITE_METHODS },
+        }),
+        headers,
+        formEncoded,
+    )
 
     const options: RequestInit & { timeout?: number; ignoreResponseBody?: boolean } = {
         method: httpMethod,
