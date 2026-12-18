@@ -1,10 +1,8 @@
-import type { Dispatcher } from 'undici'
 import type { CustomFetchResponse } from '../types/http'
+import { fetchWithRetry } from './fetch-with-retry'
 
-// Each test mocks the transport itself, so opt out of the suite-wide
-// transport seam installed in `testUtils/msw-setup.ts`.
-vi.unmock('./http-dispatcher')
-
+// The suite routes sdk-core's default fetch to the global `fetch` (see
+// `testUtils/msw-setup.ts`), so each test answers requests by stubbing it.
 let mockFetch: ReturnType<typeof vi.fn>
 
 function createJsonResponse(body: unknown, status: number = 200): Response {
@@ -25,96 +23,46 @@ function createCustomFetchResponse(body: unknown, status: number = 200): CustomF
     }
 }
 
-async function importFetchWithRetryWithMockedTransport(
-    dispatcher?: Dispatcher,
-    nodeFetch?: typeof fetch,
-) {
-    const transport = dispatcher ? { dispatcher, fetch: nodeFetch } : undefined
-    const getDefaultTransport = vi.fn(async () => transport)
-
-    vi.doMock('./http-dispatcher', () => ({
-        getDefaultTransport,
-        resetDefaultDispatcherForTests: vi.fn(),
-    }))
-
-    const fetchWithRetryModule = await import('./fetch-with-retry')
-
-    return {
-        ...fetchWithRetryModule,
-        getDefaultTransport,
-    }
+/** A fetch that never answers, and rejects with the signal's reason once it aborts. */
+function hangUntilAborted(_url: string, options?: RequestInit): Promise<Response> {
+    return new Promise((_resolve, reject) => {
+        const signal = options?.signal ?? undefined
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
 }
 
-describe('fetchWithRetry transport selection', () => {
+describe('fetchWithRetry transport', () => {
     beforeEach(() => {
-        vi.resetModules()
         vi.restoreAllMocks()
         vi.useRealTimers()
 
         mockFetch = vi.fn()
-        global.fetch = mockFetch as unknown as typeof fetch
+        globalThis.fetch = mockFetch as unknown as typeof fetch
     })
 
     afterEach(() => {
-        vi.resetModules()
         vi.useRealTimers()
     })
 
-    it('passes the default env-aware dispatcher to built-in fetch', async () => {
-        const dispatcher = { id: 'default-dispatcher' } as unknown as Dispatcher
-        const { fetchWithRetry, getDefaultTransport } =
-            await importFetchWithRetryWithMockedTransport(dispatcher)
-
+    it('sends the request with a signal that times it out', async () => {
         mockFetch.mockResolvedValueOnce(createJsonResponse({ id: 1 }))
 
-        await fetchWithRetry('https://api.test.com/users', { method: 'GET' })
+        const response = await fetchWithRetry('https://api.test.com/users', {
+            method: 'GET',
+            timeout: 1000,
+        })
 
-        expect(getDefaultTransport).toHaveBeenCalledTimes(1)
+        expect(response).toMatchObject({ status: 200, data: { id: 1 } })
         expect(mockFetch).toHaveBeenCalledWith(
             'https://api.test.com/users',
-            expect.objectContaining({
-                dispatcher,
-            }),
-        )
-    })
-
-    it('prefers the undici fetch paired with the dispatcher over the global fetch', async () => {
-        const dispatcher = { id: 'default-dispatcher' } as unknown as Dispatcher
-        const nodeFetch = vi.fn().mockResolvedValue(createJsonResponse({ id: 1 }))
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport(
-            dispatcher,
-            nodeFetch as unknown as typeof fetch,
-        )
-
-        await fetchWithRetry('https://api.test.com/users', { method: 'GET' })
-
-        expect(nodeFetch).toHaveBeenCalledWith(
-            'https://api.test.com/users',
-            expect.objectContaining({ dispatcher }),
-        )
-        expect(mockFetch).not.toHaveBeenCalled()
-    })
-
-    it('falls back to the global fetch when no undici fetch is paired', async () => {
-        const dispatcher = { id: 'default-dispatcher' } as unknown as Dispatcher
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport(dispatcher)
-
-        mockFetch.mockResolvedValueOnce(createJsonResponse({ id: 1 }))
-
-        await fetchWithRetry('https://api.test.com/users', { method: 'GET' })
-
-        expect(mockFetch).toHaveBeenCalledWith(
-            'https://api.test.com/users',
-            expect.objectContaining({ dispatcher }),
+            expect.objectContaining({ method: 'GET', signal: expect.any(AbortSignal) }),
         )
     })
 
     it('cancels the body of a successful response when ignoreResponseBody is set', async () => {
-        const dispatcher = { id: 'default-dispatcher' } as unknown as Dispatcher
         const cancel = vi.fn()
         const body = new ReadableStream({ cancel })
         mockFetch.mockResolvedValueOnce(new Response(body, { status: 200 }))
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport(dispatcher)
 
         const response = await fetchWithRetry('https://api.test.com/comments/remove', {
             method: 'POST',
@@ -128,12 +76,10 @@ describe('fetchWithRetry transport selection', () => {
     })
 
     it('does not retry when cancelling the ignored body fails', async () => {
-        const dispatcher = { id: 'default-dispatcher' } as unknown as Dispatcher
         const body = new ReadableStream({
             cancel: () => Promise.reject(new Error('cancel failed')),
         })
         mockFetch.mockResolvedValueOnce(new Response(body, { status: 200 }))
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport(dispatcher)
 
         await expect(
             fetchWithRetry('https://api.test.com/comments/remove', {
@@ -144,52 +90,34 @@ describe('fetchWithRetry transport selection', () => {
         expect(mockFetch).toHaveBeenCalledTimes(1)
     })
 
-    it('does not consult the default dispatcher when customFetch is provided', async () => {
-        const dispatcher = { id: 'default-dispatcher' } as unknown as Dispatcher
-        const { fetchWithRetry, getDefaultTransport } =
-            await importFetchWithRetryWithMockedTransport(dispatcher)
-
+    it('sends through the customFetch, with the timeout and a signal, when one is given', async () => {
         const customFetch = vi.fn().mockResolvedValue(createCustomFetchResponse({ id: 1 }))
 
-        await fetchWithRetry(
+        const response = await fetchWithRetry(
             'https://api.test.com/users',
             { method: 'GET', timeout: 1000 },
             3,
             customFetch,
         )
 
-        expect(getDefaultTransport).not.toHaveBeenCalled()
+        expect(response).toMatchObject({ status: 200, data: { id: 1 } })
         expect(mockFetch).not.toHaveBeenCalled()
         expect(customFetch).toHaveBeenCalledWith(
             'https://api.test.com/users',
             expect.objectContaining({
                 method: 'GET',
                 timeout: 1000,
+                signal: expect.any(AbortSignal),
             }),
         )
-        expect(customFetch.mock.calls[0][1]).not.toHaveProperty('dispatcher')
+        expect(customFetch.mock.calls[0][1]).not.toHaveProperty('ignoreResponseBody')
     })
 
     it('retries timeout failures consistently', async () => {
         vi.useFakeTimers()
 
-        const dispatcher = { id: 'default-dispatcher' } as unknown as Dispatcher
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport(dispatcher)
-
         mockFetch
-            .mockImplementationOnce(
-                (_url, options) =>
-                    new Promise((_resolve, reject) => {
-                        const signal = options?.signal as AbortSignal | undefined
-                        signal?.addEventListener(
-                            'abort',
-                            () => {
-                                reject(signal.reason)
-                            },
-                            { once: true },
-                        )
-                    }),
-            )
+            .mockImplementationOnce(hangUntilAborted)
             .mockResolvedValueOnce(createJsonResponse({ id: 1 }))
 
         const requestPromise = fetchWithRetry(
@@ -199,7 +127,7 @@ describe('fetchWithRetry transport selection', () => {
         )
 
         await vi.advanceTimersByTimeAsync(20)
-        // Past the retry backoff, which no longer fires immediately.
+        // Past the retry backoff, which doesn't fire immediately.
         await vi.advanceTimersByTimeAsync(100)
 
         const response = await requestPromise
@@ -208,26 +136,10 @@ describe('fetchWithRetry transport selection', () => {
         expect(response.status).toBe(200)
     })
 
-    it('keeps timeout handling working on the built-in fetch path', async () => {
+    it('rejects a request that gets no answer in time', async () => {
         vi.useFakeTimers()
 
-        const dispatcher = { id: 'default-dispatcher' } as unknown as Dispatcher
-        const { fetchWithRetry, getDefaultTransport } =
-            await importFetchWithRetryWithMockedTransport(dispatcher)
-
-        mockFetch.mockImplementationOnce(
-            (_url, options) =>
-                new Promise((_resolve, reject) => {
-                    const signal = options?.signal as AbortSignal | undefined
-                    signal?.addEventListener(
-                        'abort',
-                        () => {
-                            reject(signal.reason)
-                        },
-                        { once: true },
-                    )
-                }),
-        )
+        mockFetch.mockImplementationOnce(hangUntilAborted)
 
         const requestPromise = fetchWithRetry(
             'https://api.test.com/users',
@@ -235,35 +147,42 @@ describe('fetchWithRetry transport selection', () => {
             0,
         )
         const requestExpectation = expect(requestPromise).rejects.toThrow(
-            'Request timeout after 10ms',
+            'Request timed out after 10ms',
         )
 
         await vi.advanceTimersByTimeAsync(10)
 
         await requestExpectation
-        expect(getDefaultTransport).toHaveBeenCalledTimes(1)
-        expect(mockFetch).toHaveBeenCalledWith(
+    })
+
+    it('times out a customFetch that ignores its signal', async () => {
+        vi.useFakeTimers()
+
+        const customFetch = vi.fn(() => new Promise<CustomFetchResponse>(() => undefined))
+
+        const requestPromise = fetchWithRetry(
             'https://api.test.com/users',
-            expect.objectContaining({
-                dispatcher,
-                signal: expect.any(AbortSignal),
-            }),
+            { method: 'GET', timeout: 10 },
+            0,
+            customFetch,
         )
+        const requestExpectation = expect(requestPromise).rejects.toThrow(
+            'Request timed out after 10ms',
+        )
+
+        await vi.advanceTimersByTimeAsync(10)
+
+        await requestExpectation
     })
 })
 
 describe('fetchWithRetry transport failures', () => {
     beforeEach(() => {
-        vi.resetModules()
         vi.restoreAllMocks()
         vi.useRealTimers()
 
         mockFetch = vi.fn()
-        global.fetch = mockFetch as unknown as typeof fetch
-    })
-
-    afterEach(() => {
-        vi.resetModules()
+        globalThis.fetch = mockFetch as unknown as typeof fetch
     })
 
     function createFetchFailure(cause: unknown): TypeError {
@@ -273,8 +192,6 @@ describe('fetchWithRetry transport failures', () => {
     }
 
     it('reports the underlying cause and the attempt count', async () => {
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport()
-
         const cause = Object.assign(new Error('getaddrinfo ENOTFOUND comms.todoist.com'), {
             code: 'ENOTFOUND',
         })
@@ -288,8 +205,6 @@ describe('fetchWithRetry transport failures', () => {
     })
 
     it('keeps the original error as the cause', async () => {
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport()
-
         const transportError = createFetchFailure(new Error('read ECONNRESET'))
         mockFetch.mockRejectedValue(transportError)
 
@@ -299,8 +214,6 @@ describe('fetchWithRetry transport failures', () => {
     })
 
     it('unwraps the first address of an aggregated connect failure', async () => {
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport()
-
         const aggregate = new AggregateError(
             [
                 Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:443'), {
@@ -319,8 +232,6 @@ describe('fetchWithRetry transport failures', () => {
     })
 
     it('leaves a causeless failure message unchanged', async () => {
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport()
-
         mockFetch.mockRejectedValue(new TypeError('fetch failed'))
 
         await expect(
@@ -331,22 +242,18 @@ describe('fetchWithRetry transport failures', () => {
 
 describe('fetchWithRetry backoff', () => {
     beforeEach(() => {
-        vi.resetModules()
         vi.restoreAllMocks()
         vi.useRealTimers()
 
         mockFetch = vi.fn()
-        global.fetch = mockFetch as unknown as typeof fetch
+        globalThis.fetch = mockFetch as unknown as typeof fetch
     })
 
     afterEach(() => {
-        vi.resetModules()
         vi.useRealTimers()
     })
 
     it('retries a connection the server retired, identified by its cause code', async () => {
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport()
-
         // Not a TypeError, so only the cause code marks this as retryable.
         const goaway = new Error('socket error')
         goaway.cause = Object.assign(new Error('HTTP/2: "GOAWAY" frame received with code 0'), {
@@ -361,8 +268,6 @@ describe('fetchWithRetry backoff', () => {
     })
 
     it('retries a coded error thrown directly by a custom fetch', async () => {
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport()
-
         // No cause, not a TypeError: the code on the error itself is the only
         // thing marking it retryable.
         const socketError = Object.assign(new Error('socket error'), { code: 'UND_ERR_SOCKET' })
@@ -386,8 +291,6 @@ describe('fetchWithRetry backoff', () => {
         vi.useFakeTimers()
         // Full jitter, so the delays are the whole computed backoff.
         vi.spyOn(Math, 'random').mockReturnValue(1)
-
-        const { fetchWithRetry } = await importFetchWithRetryWithMockedTransport()
 
         const goaway = new TypeError('fetch failed')
         mockFetch.mockRejectedValue(goaway)

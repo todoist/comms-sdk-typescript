@@ -1,8 +1,30 @@
+import { fromCustomFetch, getDefaultFetch, withTimeout, type Fetch } from '@todoist/sdk-core'
 import { CommsRequestError } from '../types/errors'
-import type { CustomFetch, CustomFetchResponse, HttpResponse } from '../types/http'
+import type { CustomFetch, HttpResponse } from '../types/http'
 import { camelCaseKeys } from '../utils/case-conversion'
 import { transformTimestamps } from '../utils/timestamp-conversion'
-import { getDefaultTransport } from './http-dispatcher'
+
+/**
+ * The fetch requests go through when the client has no `customFetch`:
+ * sdk-core's default. On Node it is undici's own `fetch`, which offers HTTP/2,
+ * honours the `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables
+ * and decodes compressed bodies. Elsewhere it is the global `fetch`. Idle
+ * connections stay open for the next request until `CommsApi.close()`.
+ */
+const defaultFetch = getDefaultFetch()
+
+/** The fetch a request goes through: the client's `customFetch`, or the default one. */
+function resolveFetch(customFetch: CustomFetch | undefined): Fetch {
+    return customFetch ? fromCustomFetch(customFetch) : defaultFetch
+}
+
+function headersToObject(headers: Headers): Record<string, string> {
+    const result: Record<string, string> = {}
+    headers.forEach((value, key) => {
+        result[key] = value
+    })
+    return result
+}
 
 export async function fetchWithRetry<T>(
     url: string,
@@ -10,33 +32,26 @@ export async function fetchWithRetry<T>(
     maxRetries: number = 3,
     customFetch?: CustomFetch,
 ): Promise<HttpResponse<T>> {
+    // Each attempt gets its own timeout, which covers reading the body too.
+    const send = withTimeout(resolveFetch(customFetch))
+    const { ignoreResponseBody, ...init } = options
     let lastError: Error | undefined
     let attempt = 0
 
     for (; attempt <= maxRetries; attempt++) {
-        let clearTimeoutFn: (() => void) | undefined
-
         try {
-            let requestSignal = options.signal || undefined
-            if (options.timeout && options.timeout > 0) {
-                const timeoutResult = createTimeoutSignal(options.timeout, requestSignal)
-                requestSignal = timeoutResult.signal
-                clearTimeoutFn = timeoutResult.clear
-            }
+            const response = await send(url, init)
 
-            const response: CustomFetchResponse = customFetch
-                ? await customFetch(url, options)
-                : await fetchWithDefaultTransport(url, options, requestSignal)
-
-            if (options.ignoreResponseBody && response.ok) {
-                if (clearTimeoutFn) {
-                    clearTimeoutFn()
-                }
+            if (ignoreResponseBody && response.ok) {
+                // Release the connection without reading the body. The cancel isn't
+                // awaited, so it can neither delay the result nor trigger a retry. A
+                // customFetch response has no stream and is left unread.
+                response.body?.cancel().catch(() => undefined)
 
                 return {
                     data: undefined as T,
                     status: response.status,
-                    headers: response.headers,
+                    headers: headersToObject(response.headers),
                 }
             }
 
@@ -53,27 +68,19 @@ export async function fetchWithRetry<T>(
                 throw new CommsRequestError(`Request failed with status ${response.status}`, {
                     httpStatusCode: response.status,
                     responseData,
-                    headers: new Headers(response.headers),
+                    headers: response.headers,
                 })
             }
 
             const camelCased = camelCaseKeys(responseData)
             const transformed = transformTimestamps(camelCased)
 
-            if (clearTimeoutFn) {
-                clearTimeoutFn()
-            }
-
             return {
                 data: transformed as T,
                 status: response.status,
-                headers: response.headers,
+                headers: headersToObject(response.headers),
             }
         } catch (error) {
-            if (clearTimeoutFn) {
-                clearTimeoutFn()
-            }
-
             lastError = error instanceof Error ? error : new Error('Unknown error')
 
             if (attempt < maxRetries && isNetworkError(lastError)) {
@@ -156,54 +163,11 @@ function describeCause(error: Error): string {
     return typeof code === 'string' && code.length > 0 ? `${code}: ${error.message}` : error.message
 }
 
-async function fetchWithDefaultTransport(
-    url: string,
-    options: RequestInit & { timeout?: number; ignoreResponseBody?: boolean },
-    signal?: AbortSignal,
-): Promise<CustomFetchResponse> {
-    // Read the dispatcher and its paired `fetch` as one value so they can never
-    // be mismatched. On Node, `fetch` is undici's own — paired with the
-    // dispatcher — so the request client and dispatcher stay on one undici
-    // version; otherwise the `decompress` interceptor terminates gzip responses
-    // when the global `fetch`'s bundled undici differs. Browser/edge (and Bun)
-    // have no paired `fetch` and fall back to the global one.
-    const transport = await getDefaultTransport()
-    // undici's `fetch` and the global `fetch` are the same function at runtime
-    // but carry different (undici vs DOM) `RequestInit`/`Response` types. Call
-    // through the global signature, which matches the global-typed `options`.
-    const fetchImpl = (transport?.fetch ?? fetch) as typeof fetch
-    const response = transport?.dispatcher
-        ? await fetchImpl(url, {
-              ...options,
-              signal,
-              // @ts-expect-error - dispatcher is valid for Node.js fetch but not in TS types
-              dispatcher: transport.dispatcher,
-          })
-        : await fetchImpl(url, {
-              ...options,
-              signal,
-          })
-
-    if (options.ignoreResponseBody && response.ok) {
-        // Release the connection without reading the body; the cancel is not awaited so it can
-        // neither delay the result nor trigger a retry
-        response.body?.cancel().catch(() => undefined)
-    }
-
-    return convertResponseToCustomFetch(response)
-}
-
 async function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 const timeoutErrorName = 'TimeoutError'
-
-function createTimeoutError(timeoutMs: number): Error {
-    const error = new Error(`Request timeout after ${timeoutMs}ms`)
-    error.name = timeoutErrorName
-    return error
-}
 
 /**
  * Transport-level failure codes worth another attempt: the request never got an
@@ -273,57 +237,4 @@ function getRetryDelay(retryCount: number): number {
     )
 
     return delay / 2 + Math.random() * (delay / 2)
-}
-
-function createTimeoutSignal(
-    timeoutMs: number,
-    existingSignal?: AbortSignal,
-): {
-    signal: AbortSignal
-    clear: () => void
-} {
-    const controller = new AbortController()
-
-    const timeoutId = setTimeout(() => {
-        controller.abort(createTimeoutError(timeoutMs))
-    }, timeoutMs)
-    let abortHandler: (() => void) | undefined
-
-    function clear() {
-        clearTimeout(timeoutId)
-        if (existingSignal && abortHandler) {
-            existingSignal.removeEventListener('abort', abortHandler)
-        }
-    }
-
-    if (existingSignal) {
-        if (existingSignal.aborted) {
-            clearTimeout(timeoutId)
-            controller.abort(existingSignal.reason)
-        } else {
-            abortHandler = () => {
-                clearTimeout(timeoutId)
-                controller.abort(existingSignal.reason)
-            }
-            existingSignal.addEventListener('abort', abortHandler, { once: true })
-        }
-    }
-
-    return { signal: controller.signal, clear }
-}
-
-function convertResponseToCustomFetch(response: Response): CustomFetchResponse {
-    const headers: Record<string, string> = {}
-    response.headers.forEach((value, key) => {
-        headers[key] = value
-    })
-
-    return {
-        ok: response.ok,
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-        text: () => response.clone().text(),
-        json: () => response.json(),
-    }
 }

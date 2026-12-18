@@ -7,9 +7,10 @@ const PACKAGE_ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 describe('browser bundle', () => {
     it('bundles for the browser, leaving undici out', async () => {
-        // Without the package's `browser` field, undici's files end up in the
-        // bundle, and its `node:` imports can't be resolved for a browser: a
-        // consumer's bundler fails the build on them.
+        // undici comes in through `@todoist/sdk-core`, whose `browser` field
+        // leaves it out. Without that, undici's files end up in the bundle, and
+        // its `node:` imports can't be resolved for a browser: a consumer's
+        // bundler fails the build on them.
         const unresolvedImports: string[] = []
         const bundle = await rolldown({
             cwd: PACKAGE_ROOT,
