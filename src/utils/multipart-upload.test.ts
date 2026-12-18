@@ -1,21 +1,17 @@
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { useRealTransport } from '../testUtils/msw-setup'
 import { uploadMultipartFile } from './multipart-upload'
 
 // Drive the real transport, sdk-core's default fetch (undici's own `fetch` on
-// Node), against a real local server, rather than the suite-wide seam that
-// routes everything to the global `fetch`.
+// Node), against a real local server. This file doesn't import the MSW setup,
+// which routes requests to the global `fetch`.
 //
 // That distinction is the whole point of this file. The global `fetch` encodes
-// a global `FormData` perfectly well, so a test running under the seam cannot
-// tell an encoded multipart body from a `FormData` one. Only undici's `fetch`
-// rejects a global `FormData`, stringifying it to "[object FormData]" and
-// sending an upload with no file in it.
-beforeAll(() => {
-    useRealTransport()
-})
+// a global `FormData` perfectly well, so a test routed to it cannot tell an
+// encoded multipart body from a `FormData` one. Only undici's `fetch` rejects
+// a global `FormData`, stringifying it to "[object FormData]" and sending an
+// upload with no file in it.
 
 let httpServer: Server
 let baseUrl: string

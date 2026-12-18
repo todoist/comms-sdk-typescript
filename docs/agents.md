@@ -104,7 +104,7 @@ Each skill is a short procedure with a check at the end of every step. Agents lo
 
 The evidence report rates each claim: **said**, **cited** (a line), **traced** (followed the code), **ran** (a test or command executed it), **seen** (against the real Comms API, or in a consumer built against the change). "Fixed" or "safe" needs **ran**. Anything less is listed under "Not verified".
 
-The test rules were measured against this repository's tests first, so they accept the patterns that are fine here: `.not.toHaveBeenCalled()`, `toMatchObject` on the request fields a test is about, the suite-wide MSW transport seam.
+The test rules were measured against this repository's tests first, so they accept the patterns that are fine here: `.not.toHaveBeenCalled()`, `toMatchObject` on the request fields a test is about, the API mock that routes the transport to MSW.
 
 ## Review
 

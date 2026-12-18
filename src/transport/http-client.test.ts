@@ -1,22 +1,18 @@
 import { ApiRequestError, NetworkError } from '@todoist/sdk-core'
+import { routeDefaultFetchToGlobal } from '@todoist/sdk-core/testing'
 import { vi } from 'vitest'
-import { listenOptions, server } from '../testUtils/msw-setup'
 import { CommsRequestError } from '../types/errors'
 import { isSuccess, request } from './http-client'
 
 const mockFetch = vi.fn()
 global.fetch = mockFetch as unknown as typeof fetch
 
+// Send sdk-core's default fetch to the global `fetch`, which this file stubs,
+// from now until the file's tests are done.
+const restoreDefaultFetch = routeDefaultFetchToGlobal()
+afterAll(restoreDefaultFetch)
+
 describe('httpClient', () => {
-    beforeAll(() => {
-        server.close()
-    })
-
-    afterAll(() => {
-        // Leave the shared server listening, as the setup file closes it after every test file
-        server.listen(listenOptions)
-    })
-
     beforeEach(() => {
         mockFetch.mockClear()
     })
