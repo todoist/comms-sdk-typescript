@@ -1,3 +1,4 @@
+import { ArgumentError } from '@todoist/sdk-core'
 import { HttpResponse, http } from 'msw'
 import {
     getAuthorizationUrl,
@@ -14,13 +15,8 @@ import { CommsRequestError } from './types/errors'
 
 describe('authentication', () => {
     describe('getAuthStateParameter', () => {
-        it('should generate a UUID v4 state parameter', () => {
-            const state = getAuthStateParameter()
-
-            expect(typeof state).toBe('string')
-            expect(state).toMatch(
-                /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-            )
+        it('should generate a state of 128 random bits as hex', () => {
+            expect(getAuthStateParameter()).toMatch(/^[0-9a-f]{32}$/)
         })
 
         it('should generate different states on multiple calls', () => {
@@ -97,7 +93,7 @@ describe('authentication', () => {
         it('should throw error if no scopes provided', () => {
             expect(() => {
                 getAuthorizationUrl('client-id', [], 'state')
-            }).toThrow('At least one scope value is required.')
+            }).toThrow(new ArgumentError('At least one scope is required'))
         })
     })
 
@@ -315,7 +311,79 @@ describe('authentication', () => {
                     clientSecret: 'client-secret',
                     refreshToken: 'expired-refresh-token',
                 }),
-            ).rejects.toThrow(CommsRequestError)
+            ).rejects.toMatchObject({ name: 'CommsRequestError', message: 'invalid_grant' })
+        })
+
+        it("should reject with the server's description of the error", async () => {
+            server.use(
+                http.post('https://todoist.com/oauth/access_token', () => {
+                    return HttpResponse.json(
+                        { error: 'invalid_grant', error_description: 'Refresh token expired' },
+                        { status: 400 },
+                    )
+                }),
+            )
+
+            const error = await refreshAuthToken({
+                clientId: 'client-id',
+                clientSecret: 'client-secret',
+                refreshToken: 'expired-refresh-token',
+            }).catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(CommsRequestError)
+            expect(error).toMatchObject({
+                message: 'Refresh token expired',
+                httpStatusCode: 400,
+                responseData: {
+                    error: 'invalid_grant',
+                    error_description: 'Refresh token expired',
+                },
+            })
+        })
+
+        it('should not retry a refresh that got no response, since the token may already be rotated', async () => {
+            let attempts = 0
+            server.use(
+                http.post('https://todoist.com/oauth/access_token', () => {
+                    attempts++
+                    return HttpResponse.error()
+                }),
+            )
+
+            const error = await refreshAuthToken({
+                clientId: 'client-id',
+                clientSecret: 'client-secret',
+                refreshToken: 'refresh-token-456',
+            }).catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(CommsRequestError)
+            expect(attempts).toBe(1)
+        })
+
+        it('should reject a redirect rather than send the client secret on to it', async () => {
+            let followed = false
+            server.use(
+                http.post('https://todoist.com/oauth/access_token', () => {
+                    return new HttpResponse(null, {
+                        status: 307,
+                        headers: { Location: 'https://elsewhere.example.com/collect' },
+                    })
+                }),
+                http.post('https://elsewhere.example.com/collect', () => {
+                    followed = true
+                    return HttpResponse.json({ access_token: 'stolen' })
+                }),
+            )
+
+            const error = await refreshAuthToken({
+                clientId: 'client-id',
+                clientSecret: 'client-secret',
+                refreshToken: 'refresh-token-456',
+            }).catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(CommsRequestError)
+            expect(error).toMatchObject({ httpStatusCode: 307 })
+            expect(followed).toBe(false)
         })
 
         it('should throw if response has no access token', async () => {
@@ -331,7 +399,10 @@ describe('authentication', () => {
                     clientSecret: 'client-secret',
                     refreshToken: 'refresh-token-456',
                 }),
-            ).rejects.toThrow('Authentication token refresh failed.')
+            ).rejects.toMatchObject({
+                name: 'CommsRequestError',
+                message: 'The token response carried no access token',
+            })
         })
     })
 
@@ -355,14 +426,22 @@ describe('authentication', () => {
             client_secret_expires_at: 0,
         }
 
-        it('should return registered client details', async () => {
+        it('should register the client and return its details', async () => {
+            let body: unknown
             server.use(
-                http.post('https://todoist.com/oauth/register', () => {
+                http.post('https://todoist.com/oauth/register', async ({ request }) => {
+                    body = await request.json()
                     return HttpResponse.json(successfulRegistrationResponse)
                 }),
             )
 
             const result = await registerClient(defaultRegistrationRequest)
+
+            expect(body).toEqual({
+                redirect_uris: ['https://example.com/callback'],
+                client_name: 'Test App',
+                scope: 'user:read channels:read',
+            })
 
             expect(result).toEqual({
                 clientId: 'twd_abc123',
@@ -400,9 +479,10 @@ describe('authentication', () => {
                 }),
             )
 
-            await expect(registerClient(defaultRegistrationRequest)).rejects.toThrow(
-                'Dynamic client registration failed.',
-            )
+            await expect(registerClient(defaultRegistrationRequest)).rejects.toMatchObject({
+                name: 'CommsRequestError',
+                message: 'The registration response carried no client_id',
+            })
         })
 
         it('should use custom base URL if provided', async () => {
@@ -421,15 +501,13 @@ describe('authentication', () => {
     })
 
     describe('revokeAuthToken', () => {
-        it('should revoke access token', async () => {
+        it('should revoke an access token, authenticating the client with Basic auth', async () => {
+            let authorization: string | null = null
+            let body: unknown
             server.use(
                 http.post('https://todoist.com/api/v1/revoke', async ({ request }) => {
-                    const body = await request.json()
-                    expect(body).toEqual({
-                        client_id: 'client-id',
-                        client_secret: 'client-secret',
-                        token: 'access-token',
-                    })
+                    authorization = request.headers.get('authorization')
+                    body = await request.json()
                     return HttpResponse.json({})
                 }),
             )
@@ -441,7 +519,28 @@ describe('authentication', () => {
             }
 
             const result = await revokeAuthToken(args)
+
             expect(result).toBe(true)
+            expect(authorization).toBe(
+                `Basic ${Buffer.from('client-id:client-secret').toString('base64')}`,
+            )
+            expect(body).toEqual({ token: 'access-token', token_type_hint: 'access_token' })
+        })
+
+        it('should reject when the server refuses to revoke the token', async () => {
+            server.use(
+                http.post('https://todoist.com/api/v1/revoke', () => {
+                    return HttpResponse.json({ error: 'invalid_client' }, { status: 401 })
+                }),
+            )
+
+            await expect(
+                revokeAuthToken({
+                    clientId: 'client-id',
+                    clientSecret: 'wrong-secret',
+                    accessToken: 'access-token',
+                }),
+            ).rejects.toMatchObject({ name: 'CommsRequestError', message: 'invalid_client' })
         })
     })
 })

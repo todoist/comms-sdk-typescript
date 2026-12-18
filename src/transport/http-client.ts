@@ -45,7 +45,7 @@ export type RequestArgs = {
 }
 
 /** sdk-core's error for a request, as the {@link CommsRequestError} callers get. */
-function toCommsRequestError(error: ApiRequestError): CommsRequestError {
+export function toCommsRequestError(error: ApiRequestError): CommsRequestError {
     return new CommsRequestError(error.message, {
         httpStatusCode: error.httpStatusCode,
         responseData: error.responseData,
